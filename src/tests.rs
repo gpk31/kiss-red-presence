@@ -259,3 +259,30 @@ fn schedule_windows() {
     assert!(crate::logic::in_sched((480, 1020), 480));
     assert!(!crate::logic::in_sched((480, 1020), 1020));
 }
+
+#[test]
+fn extras_and_partner() {
+    use crate::logic::{extras_line, parse_date};
+    let d = parse_date("2026-01-01").unwrap();
+    assert_eq!(parse_date("2026-02-30").map(|_| ()), Some(()));
+    assert_eq!(parse_date("1999-01-01"), None);
+    assert_eq!(parse_date("nope"), None);
+    assert_eq!(parse_date("2026-01-02").unwrap() - d, 1);
+    assert_eq!(extras_line(Some(1204), Some(d), "together", d + 214), "214 days together \u{b7} 1,204 views");
+    assert_eq!(extras_line(Some(1), Some(d), "", d + 1), "1 day together \u{b7} 1 view");
+    assert_eq!(extras_line(None, Some(d), "x", d - 1), "");
+    assert_eq!(extras_line(Some(0), None, "", 0), "0 views");
+    let v = json!({"handle": "anna", "title": "hello", "bio": "a b c", "views": 12, "partner": {"handle": "bob"}});
+    let list = crate::logic::parse_cards(&v);
+    assert_eq!(list[0].extra, "12 views");
+    assert_eq!(list[0].partner, "bob");
+    let a = build_card_activity(&list[0], 1, true);
+    assert_eq!(a["state"], "12 views");
+    assert_eq!(a["assets"]["large_text"], "a b c");
+    assert_eq!(a["buttons"][1]["url"], "https://kiss.red/bob");
+    let b = build_card_activity(&list[0], 1, false);
+    assert_eq!(b["assets"]["large_text"], "12 views \u{b7} a b c");
+    let bad = crate::logic::parse_cards(&json!({"handle": "anna", "title": "hello", "partner": {"handle": "x y"}}));
+    assert_eq!(bad[0].partner, "");
+    assert_eq!(build_card_activity(&bad[0], 1, true)["buttons"].as_array().unwrap().len(), 1);
+}

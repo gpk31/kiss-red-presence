@@ -180,6 +180,8 @@ pub struct Card {
     pub btn_label: String,
     pub btn_url: String,
     pub sched: Option<(u32, u32)>,
+    pub extra: String,
+    pub partner: String,
 }
 
 fn is_media_url(u: &str) -> bool {
@@ -229,6 +231,8 @@ fn card_from(v: &Value, handle: &str) -> Option<Card> {
         btn_label,
         btn_url,
         sched: parse_sched(s("sched")),
+        extra: String::new(),
+        partner: String::new(),
     })
 }
 
@@ -260,7 +264,61 @@ pub fn parse_cards(v: &Value) -> Vec<Card> {
     };
     out.sort_by_key(|c| c.slot);
     out.dedup_by_key(|c| c.slot);
+    let views = v.get("views").and_then(Value::as_u64);
+    let since = parse_date(v.get("together_since").and_then(Value::as_str).unwrap_or(""));
+    let label = clip(v.get("together_label").and_then(Value::as_str).unwrap_or(""), 20);
+    let extra = extras_line(views, since, &label, today_days());
+    let partner = v.get("partner").and_then(|p| p.get("handle")).and_then(Value::as_str).filter(|h| is_handle(h)).unwrap_or("").to_string();
+    for c in out.iter_mut() {
+        c.extra = extra.clone();
+        c.partner = partner.clone();
+    }
     out
+}
+
+pub fn parse_date(s: &str) -> Option<i64> {
+    let mut it = s.split('-');
+    let (y, m, d) = (it.next()?.parse::<i64>().ok()?, it.next()?.parse::<i64>().ok()?, it.next()?.parse::<i64>().ok()?);
+    if it.next().is_some() || !(2000..=2100).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y2 = if m <= 2 { y - 1 } else { y };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146097 + doe - 719468)
+}
+
+pub fn today_days() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| (d.as_secs() / 86400) as i64).unwrap_or(0)
+}
+
+fn with_commas(n: u64) -> String {
+    let d = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in d.chars().enumerate() {
+        if i > 0 && (d.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+pub fn extras_line(views: Option<u64>, since: Option<i64>, label: &str, today: i64) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(s) = since {
+        if today >= s {
+            let n = (today - s) as u64;
+            let label = if label.trim().is_empty() { "together" } else { label.trim() };
+            parts.push(format!("{} {} {}", with_commas(n), if n == 1 { "day" } else { "days" }, label));
+        }
+    }
+    if let Some(n) = views {
+        parts.push(format!("{} {}", with_commas(n), if n == 1 { "view" } else { "views" }));
+    }
+    parts.join(" \u{b7} ")
 }
 
 pub fn kind_num(name: &str) -> Option<u32> {
@@ -326,7 +384,9 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
     let (head, rest) = split_bio(&c.bio);
     let mut a = if custom_name {
         let mut a = json!({"type": c.kind, "name": note, "details": at_least_2(&c.title), "status_display_type": 0, "timestamps": {"start": started_ms}});
-        if !head.is_empty() {
+        if !c.extra.is_empty() {
+            a["state"] = json!(at_least_2(&clip(&c.extra, 128)));
+        } else if !head.is_empty() {
             a["state"] = json!(at_least_2(&head));
         }
         a
@@ -335,7 +395,14 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
     };
     let mut assets = Map::new();
     assets.insert("large_image".into(), json!(if c.large.is_empty() { DEFAULT_IMAGE } else { c.large.as_str() }));
-    let big = if custom_name && c.kind == 2 { rest } else { flat_bio(&c.bio) };
+    let big = if !c.extra.is_empty() && !custom_name {
+        let b = flat_bio(&c.bio);
+        if b.is_empty() { c.extra.clone() } else { format!("{} \u{b7} {}", c.extra, b) }
+    } else if custom_name && c.kind == 2 && c.extra.is_empty() {
+        rest
+    } else {
+        flat_bio(&c.bio)
+    };
     if !big.trim().is_empty() {
         assets.insert("large_text".into(), json!(at_least_2(&fit_words(&big, 128))));
     }
@@ -349,6 +416,10 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
     let mut buttons = vec![json!({"label": visit_label(&c.handle), "url": format!("https://kiss.red/{}", c.handle)})];
     if !c.btn_url.is_empty() {
         buttons.push(json!({"label": c.btn_label, "url": c.btn_url}));
+    } else if !c.partner.is_empty() {
+        let l = format!("visit kiss.red/{}", c.partner);
+        let l = if l.chars().count() <= 32 { l } else { "visit their kiss.red".to_string() };
+        buttons.push(json!({"label": l, "url": format!("https://kiss.red/{}", c.partner)}));
     }
     a["buttons"] = Value::Array(buttons);
     a
