@@ -101,14 +101,11 @@ pub struct Discord {
     buf: Vec<u8>,
     pub log: Vec<String>,
     pub user_id: String,
-    pub answered: bool,
-    pub rejected: bool,
-    pub seen_name: Option<String>,
 }
 
 impl Discord {
     pub fn new(client_id: &str) -> Self {
-        Discord { client_id: client_id.to_string(), io: None, buf: Vec::new(), log: Vec::new(), user_id: String::new(), answered: false, rejected: false, seen_name: None }
+        Discord { client_id: client_id.to_string(), io: None, buf: Vec::new(), log: Vec::new(), user_id: String::new() }
     }
     pub fn ready(&self) -> bool {
         self.io.is_some()
@@ -191,11 +188,6 @@ impl Discord {
                 Ok(Some((OP_FRAME, v))) => {
                     if v["evt"] == "ERROR" {
                         self.log.push(format!("Discord error: {}", v["data"]));
-                        self.rejected = true;
-                        self.answered = true;
-                    } else if v["cmd"] == "SET_ACTIVITY" {
-                        self.seen_name = v["data"]["name"].as_str().map(|s| s.to_string());
-                        self.answered = true;
                     }
                 }
                 Ok(Some(_)) => {}
@@ -208,9 +200,6 @@ impl Discord {
         if !self.pump() {
             return false;
         }
-        self.answered = false;
-        self.rejected = false;
-        self.seen_name = None;
         let mut args = json!({"pid": std::process::id()});
         if let Some(a) = activity {
             args["activity"] = a.clone();
