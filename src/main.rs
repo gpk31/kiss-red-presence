@@ -220,7 +220,8 @@ fn run(shared: Arc<Mutex<Shared>>) {
                 let _ = sys::save_config(&s.cfg);
             }
         }
-        let desired = pick(&cfg, &mode, &handle, &latest, &mut cards, &mut card, &mut rot, &mut card_state, &mut card_at, started_at, name_mode != 2);
+        let game = cfg.get("gameMode").and_then(Value::as_bool).unwrap_or(false) && sys::fullscreen_app_running();
+        let desired = if game { None } else { pick(&cfg, &mode, &handle, &latest, &mut cards, &mut card, &mut rot, &mut card_state, &mut card_at, started_at, name_mode != 2) };
         {
             let mut s = shared.lock().unwrap();
             s.card = card_state.clone();
@@ -331,8 +332,16 @@ fn pick(
         }
         rot.0 % cards.len()
     } else {
+        let now = sys::local_minutes();
+        let timed = now.and_then(|n| cards.iter().position(|c| c.sched.map(|s| in_sched(s, n)).unwrap_or(false)));
         let want = cfg.get("slot").and_then(Value::as_u64).unwrap_or(0) as u32;
-        cards.iter().position(|c| c.slot == want).unwrap_or(0)
+        match timed.or_else(|| cards.iter().position(|c| c.slot == want && c.sched.is_none())).or_else(|| cards.iter().position(|c| c.sched.is_none())) {
+            Some(i) => i,
+            None => {
+                *card = None;
+                return None;
+            }
+        }
     };
     *card = Some(cards[idx].clone());
     let mut c = cards[idx].clone();

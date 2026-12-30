@@ -246,3 +246,16 @@ fn several_cards_and_second_button() {
     let old = serde_json::json!({"handle": "anna", "title": "just one", "bio": ""});
     assert_eq!(crate::logic::parse_cards(&old).len(), 1);
 }
+
+#[test]
+fn schedule_windows() {
+    assert_eq!(crate::logic::parse_sched("22:00-06:00"), Some((1320, 360)));
+    assert_eq!(crate::logic::parse_sched("25:00-06:00"), None);
+    assert_eq!(crate::logic::parse_sched("08:00-08:00"), None);
+    assert_eq!(crate::logic::parse_sched(""), None);
+    assert!(crate::logic::in_sched((1320, 360), 1400));
+    assert!(crate::logic::in_sched((1320, 360), 120));
+    assert!(!crate::logic::in_sched((1320, 360), 720));
+    assert!(crate::logic::in_sched((480, 1020), 480));
+    assert!(!crate::logic::in_sched((480, 1020), 1020));
+}

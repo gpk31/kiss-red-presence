@@ -79,6 +79,8 @@ fn status_json(shared: &Arc<Mutex<Shared>>) -> Value {
         "appFilter": t("appFilter"),
         "startup": b("startup", false),
         "autoUpdate": b("autoUpdate", true),
+        "gameMode": b("gameMode", false),
+        "windows": cfg!(windows),
         "packaged": sys::is_packaged(),
         "configured": mode == "music" || is_handle(&t("handle")),
         "notice": s.notice,
@@ -121,6 +123,7 @@ fn save_settings(shared: &Arc<Mutex<Shared>>, body: &str) -> Result<(), String> 
     let rotate = v.get("rotate").and_then(Value::as_u64).unwrap_or(0);
     s.cfg.insert("rotate".into(), json!(if rotate == 0 { 0 } else { rotate.clamp(30, 86400) }));
     s.cfg.insert("slot".into(), json!(v.get("slot").and_then(Value::as_u64).unwrap_or(0).min(9)));
+    s.cfg.insert("gameMode".into(), json!(v.get("gameMode").and_then(Value::as_bool).unwrap_or(false)));
     s.cfg.insert("autoUpdate".into(), json!(v.get("autoUpdate").and_then(Value::as_bool).unwrap_or(true)));
     if startup != was_startup || startup {
         sys::set_autostart(startup);
@@ -180,6 +183,7 @@ button{font-family:inherit;cursor:pointer;border:0}
 <div class="lab" style="margin-top:8px">ONLY MUSIC FROM APPS CONTAINING</div><div class="pre"><input type="text" id="f" maxlength="40" placeholder="spotify (optional)"></div>
 </div></div></div>
 <label class="tg" style="margin-top:6px"><span id="slab">Start when I sign in</span><input type="checkbox" id="s"><i class="sw"></i></label>
+<label class="tg" id="glab" style="margin-top:6px"><span>Hide while a game is fullscreen</span><input type="checkbox" id="g"><i class="sw"></i></label>
 <label class="tg" id="ulab" style="margin-top:6px"><span>Update by itself</span><input type="checkbox" id="u"><i class="sw"></i></label>
 <div class="d" id="upd" style="margin-top:6px;color:#f0b36a" hidden></div>
 </div>
@@ -195,7 +199,7 @@ const VERB={0:"Playing",2:"Listening to",3:"Watching",5:"Competing in"};
 const HINT={card:"Shows the card you designed in Studio.",music:"Shows the song playing on this PC.",auto:"Your song while music plays, your card when nothing plays or it is paused."};
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function flag(t,bad){const v=$("sv");v.textContent=t;v.className="sv on"+(bad?" bad":"");clearTimeout(svT);if(!bad)svT=setTimeout(()=>v.className="sv",1400)}
-function settings(){return{handle:$("h").value,mode,kind,slot,rotate,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,autoUpdate:$("u").checked,appFilter:$("f").value}}
+function settings(){return{handle:$("h").value,mode,kind,slot,rotate,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,autoUpdate:$("u").checked,gameMode:$("g").checked,appFilter:$("f").value}}
 function queue(){clearTimeout(timer);timer=setTimeout(commit,550)}
 async function commit(){timer=0;try{const r=await fetch("/api/config",{method:"POST",body:JSON.stringify(settings())});const j=await r.json();if(!r.ok){flag(j.error||"Could not save",true)}else{flag("Saved \u2713");render(j)}}catch(e){flag("Could not save",true)}}
 function hero(s){
@@ -221,7 +225,7 @@ function render(s){
  $("st").textContent=!s.discord?"Discord not found. Open the Discord app.":ok?"Live in Discord":s.mode==="music"?"Ready, waiting for music":s.card==="off"?"Connected, your card is off":s.card==="offline"?"Connected, kiss.red unreachable":"Connected";
  $("setup").hidden=s.configured&&!s.notice;$("notice").textContent=s.notice||"";
  hero(s);
- if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("f").value=s.appFilter;
+ if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("g").checked=s.gameMode;$("glab").style.display=s.windows?"flex":"none";$("f").value=s.appFilter;
   if(s.packaged){$("ulab").style.display="none";$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}
  else if(s.handle&&s.handle!==$("h").value&&document.activeElement!==$("h")){$("h").value=s.handle}
  for(const b of $("seg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.m===mode);
@@ -243,7 +247,7 @@ for(const b of $("kseg").querySelectorAll("button"))b.onclick=()=>{kind=b.datase
 for(const b of $("seg").querySelectorAll("button"))b.onclick=()=>{mode=b.dataset.m;render(Object.assign({},S,{mode}));queue()};
 for(const i of ["h","f"])$(i).addEventListener("input",queue);
 $("rot").onchange=()=>{rotate=+$("rot").value;queue()};
-for(const i of ["c","p","s","u"])$(i).addEventListener("change",queue);
+for(const i of ["c","p","s","u","g"])$(i).addEventListener("change",queue);
 $("auto").onclick=async()=>{render(await (await fetch("/api/autofind",{method:"POST",body:"{}"})).json())};
 $("quit").onclick=()=>window.ipc.postMessage(JSON.stringify({id:0,path:"/ui/hide",body:""}));
 $("ql").onclick=async e=>{e.preventDefault();await fetch("/api/quit",{method:"POST",body:"{}"});$("st").textContent="The app was closed";$("dot").className="dot"};

@@ -179,6 +179,7 @@ pub struct Card {
     pub name: String,
     pub btn_label: String,
     pub btn_url: String,
+    pub sched: Option<(u32, u32)>,
 }
 
 fn is_media_url(u: &str) -> bool {
@@ -227,7 +228,24 @@ fn card_from(v: &Value, handle: &str) -> Option<Card> {
         name: clip(s("name"), 20),
         btn_label,
         btn_url,
+        sched: parse_sched(s("sched")),
     })
+}
+
+pub fn parse_sched(s: &str) -> Option<(u32, u32)> {
+    let (a, b) = s.split_once('-')?;
+    let t = |x: &str| -> Option<u32> {
+        let (h, m) = x.split_once(':')?;
+        let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+        if h < 24 && m < 60 { Some(h * 60 + m) } else { None }
+    };
+    let (from, to) = (t(a)?, t(b)?);
+    if from == to { None } else { Some((from, to)) }
+}
+
+pub fn in_sched(sched: (u32, u32), now: u32) -> bool {
+    let (from, to) = sched;
+    if from < to { now >= from && now < to } else { now >= from || now < to }
 }
 
 pub fn parse_card(v: &Value) -> Option<Card> {

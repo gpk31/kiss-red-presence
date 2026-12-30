@@ -1,6 +1,6 @@
 [package]
 name = "kiss-red-presence"
-version = "3.4.0"
+version = "3.4.1"
 edition = "2021"
 description = "Shows your kiss.red card (or the music playing on your PC) as a Discord rich presence. Windows, tiny, runs in the background."
 license = "MIT"
@@ -9,7 +9,7 @@ license = "MIT"
 winresource = "0.1"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_Packaging_Appx", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_Packaging_Appx", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
 
 [dependencies]
 tray-icon = { version = "0.21", default-features = false }

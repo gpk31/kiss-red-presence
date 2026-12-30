@@ -205,6 +205,62 @@ pub fn is_packaged() -> bool {
     false
 }
 
+pub fn local_minutes() -> Option<u32> {
+    #[cfg(windows)]
+    {
+        let mut t: windows_sys::Win32::Foundation::SYSTEMTIME = unsafe { std::mem::zeroed() };
+        unsafe { windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut t) };
+        return Some(t.wHour as u32 * 60 + t.wMinute as u32);
+    }
+    #[cfg(not(windows))]
+    {
+        let out = Command::new("date").arg("+%H %M").stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout).to_string();
+        let mut it = text.split_whitespace();
+        let h: u32 = it.next()?.parse().ok()?;
+        let m: u32 = it.next()?.parse().ok()?;
+        Some(h * 60 + m)
+    }
+}
+
+pub fn fullscreen_app_running() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows_sys::Win32::Foundation::RECT;
+        use windows_sys::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId};
+        let hwnd = GetForegroundWindow();
+        if hwnd.is_null() {
+            return false;
+        }
+        let mut name = [0u16; 64];
+        let n = GetClassNameW(hwnd, name.as_mut_ptr(), 64) as usize;
+        let class = String::from_utf16_lossy(&name[..n.min(64)]);
+        if matches!(class.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid == std::process::id() {
+            return false;
+        }
+        let mut r: RECT = std::mem::zeroed();
+        if GetWindowRect(hwnd, &mut r) == 0 {
+            return false;
+        }
+        let mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        let mut mi: MONITORINFO = std::mem::zeroed();
+        mi.cbSize = std::mem::size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(mon, &mut mi) == 0 {
+            return false;
+        }
+        let m = mi.rcMonitor;
+        return r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 pub fn started_by_windows() -> bool {
     std::env::current_exe().ok().and_then(|p| p.file_stem().map(|s| s.to_string_lossy().ends_with("-startup"))).unwrap_or(false)
 }
