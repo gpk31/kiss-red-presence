@@ -100,6 +100,11 @@ jobs:
           $g = [System.Drawing.Graphics]::FromImage($bmp)
           $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
           $bmp.Save("$PWD/panel.png")
+          $open = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
+          Start-Sleep -Seconds 8
+          $closed = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
+          "webview processes open=$open closed=$closed"
+          if ($open -lt 1 -or $closed -ne 0) { Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force; throw "webview processes were not released" }
           $p.WaitForExit()
           Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
           exit $p.ExitCode

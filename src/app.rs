@@ -211,6 +211,11 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
     let mut menu_opened_at: Option<Instant> = None;
     let mut menu_tries = 0u32;
     let mut menu_closed_at: Option<Instant> = None;
+    let mut win_idle: Option<Instant> = None;
+    let mut st_hidden = false;
+    let mut st_reopened = false;
+    let mut st_first_ok = false;
+    let mut menu_idle: Option<Instant> = None;
     let loop_proxy = app.event_loop.create_proxy();
 
     app.event_loop.run(move |event, target, flow| {
@@ -411,6 +416,29 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
             shown = false;
             check_at = None;
         }
+        if selftest {
+            let t = selftest_start.elapsed();
+            if t > Duration::from_secs(7) && !st_hidden {
+                st_hidden = true;
+                st_first_ok = shown && win.as_ref().map(|(w, _)| w.is_visible()).unwrap_or(false);
+                crate::sys::log(&format!("selftest: panel visible after 7s = {st_first_ok}"));
+                if let Some((w, _)) = &win {
+                    w.set_visible(false);
+                }
+                shown = false;
+            }
+            if t > Duration::from_secs(14) && !st_reopened {
+                st_reopened = true;
+                crate::sys::log(&format!("selftest: panel released = {}", win.is_none()));
+                want_open = Some(None);
+                why = "selftest";
+            }
+            if t > Duration::from_secs(17) {
+                let visible = shown && win.as_ref().map(|(w, _)| w.is_visible()).unwrap_or(false);
+                crate::sys::log(&format!("selftest: panel visible after reopen = {visible}"));
+                std::process::exit(if visible && st_first_ok { 0 } else { 1 });
+            }
+        }
         if let Some(at) = want_open {
             if win.is_none() {
                 match make_window(target, "kiss.red presence") {
@@ -434,14 +462,22 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
                 shown = true;
             }
         }
-        if selftest && selftest_start.elapsed() > Duration::from_secs(7) {
-            let visible = shown && win.as_ref().map(|(w, _)| w.is_visible()).unwrap_or(false);
-            crate::sys::log(&format!("selftest: panel visible after 7s = {visible}"));
-            std::process::exit(if visible { 0 } else { 1 });
-        }
         if shared.lock().unwrap().quit {
             tray = None;
             win = None;
+        }
+        if shown { win_idle = None } else if win.is_some() {
+            if win_idle.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(1500) {
+                win = None;
+                win_idle = None;
+                crate::sys::log("panel released");
+            }
+        }
+        if menu_shown { menu_idle = None } else if menu_win.is_some() {
+            if menu_idle.get_or_insert_with(Instant::now).elapsed() > Duration::from_millis(1500) {
+                menu_win = None;
+                menu_idle = None;
+            }
         }
         let _ = &tray;
     })
