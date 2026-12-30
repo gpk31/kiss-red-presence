@@ -49,6 +49,18 @@ jobs:
         with:
           name: msix
           path: kiss-red-presence.msix
+  panel:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - name: Open the panel and check it stays visible
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath ./target/release/kiss-red-presence.exe -ArgumentList "--selftest-panel" -PassThru -Wait
+          Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
+          exit $p.ExitCode
   mac:
     needs: test
     runs-on: macos-latest

@@ -38,7 +38,21 @@ pub fn new_loop() -> App {
 fn build_view(window: &Window, proxy: Proxy) -> Result<WebView, String> {
     let ipc_proxy = proxy;
     let shared_for_ipc = SHARED.get().cloned().ok_or("no state")?;
-    let builder = WebViewBuilder::new()
+    #[cfg(target_os = "windows")]
+    let ctx: &'static mut wry::WebContext = {
+        let dir = std::env::var_os("LOCALAPPDATA")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+            .join("kiss-red-presence")
+            .join("webview");
+        let _ = std::fs::create_dir_all(&dir);
+        Box::leak(Box::new(wry::WebContext::new(Some(dir))))
+    };
+    #[cfg(target_os = "windows")]
+    let builder = WebViewBuilder::new_with_web_context(ctx);
+    #[cfg(not(target_os = "windows"))]
+    let builder = WebViewBuilder::new();
+    let builder = builder
         .with_html(web::page_html())
         .with_background_color((15, 15, 22, 255))
         .with_ipc_handler(move |req| {
@@ -134,7 +148,7 @@ fn icon_box(tray: &Option<tray_icon::TrayIcon>) -> Option<(f64, f64, f64, f64)> 
     Some((r.position.x, r.position.y, r.size.width as f64, r.size.height as f64))
 }
 
-pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
+pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool) -> ! {
     let _ = SHARED.set(shared.clone());
     let open_item = MenuItem::new("Open kiss.red presence", true, None);
     let quit_item = MenuItem::new("Quit", true, None);
@@ -145,13 +159,19 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
     let mut win: Option<(Window, WebView)> = None;
     let mut shown = false;
     let mut lost_focus_at: Option<Instant> = None;
+    let mut opened_at: Option<Instant> = None;
+    let mut check_at: Option<Instant> = None;
+    let mut refocus_tries = 0u32;
+    let selftest_start = Instant::now();
     let mut first = open_now;
     let loop_proxy = app.event_loop.create_proxy();
 
     app.event_loop.run(move |event, target, flow| {
-        *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(300));
+        let wait = if check_at.is_some() { 80 } else { 250 };
+        *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(wait));
         let mut want_open: Option<Option<(f64, f64, f64, f64)>> = None;
         let mut want_hide = false;
+        let mut why = "";
         match event {
             Event::NewEvents(StartCause::Init) => {
                 let icon = Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
@@ -170,13 +190,18 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
                 if first {
                     first = false;
                     want_open = Some(icon_box(&tray));
+                    why = "first run";
                 }
             }
             Event::UserEvent(Ui::Open) => {
                 crate::apply_pending(&shared);
                 want_open = Some(icon_box(&tray));
+                why = "second launch";
             }
-            Event::UserEvent(Ui::Hide) => want_hide = true,
+            Event::UserEvent(Ui::Hide) => {
+                want_hide = true;
+                why = "escape";
+            }
             Event::UserEvent(Ui::Reply(id, code, text)) => {
                 if let Some((_, view)) = &win {
                     let lit = serde_json::to_string(&text).unwrap_or_else(|_| "\"{}\"".into());
@@ -184,17 +209,21 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
                 }
             }
             Event::WindowEvent { event: WindowEvent::Focused(false), .. } => {
-                if shown {
-                    want_hide = true;
-                    lost_focus_at = Some(Instant::now());
+                if shown && check_at.is_none() {
+                    check_at = Some(Instant::now() + Duration::from_millis(220));
                 }
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => want_hide = true,
+            Event::WindowEvent { event: WindowEvent::Focused(true), .. } => check_at = None,
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
+                want_hide = true;
+                why = "close request";
+            }
             _ => {}
         }
         while let Ok(ev) = MenuEvent::receiver().try_recv() {
             if ev.id == open_id {
                 want_open = Some(icon_box(&tray));
+                why = "menu";
             } else if ev.id == quit_id {
                 shared.lock().unwrap().quit = true;
             }
@@ -205,8 +234,29 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
                 let just_closed = lost_focus_at.map(|t| t.elapsed() < Duration::from_millis(350)).unwrap_or(false);
                 if shown {
                     want_hide = true;
+                    why = "icon click";
                 } else if !just_closed {
                     want_open = Some(boxed);
+                    why = "icon click";
+                }
+            }
+        }
+        if let Some(t) = check_at {
+            if Instant::now() >= t {
+                check_at = None;
+                if let (true, Some((w, _))) = (shown, &win) {
+                    let age = opened_at.map(|o| o.elapsed()).unwrap_or_default();
+                    if w.is_focused() {
+                    } else if age < Duration::from_millis(1500) && refocus_tries < 4 {
+                        refocus_tries += 1;
+                        w.set_focus();
+                        check_at = Some(Instant::now() + Duration::from_millis(250));
+                        crate::sys::log(&format!("panel lost focus {}ms after opening, taking it back ({})", age.as_millis(), refocus_tries));
+                    } else {
+                        want_hide = true;
+                        why = "clicked elsewhere";
+                        lost_focus_at = Some(Instant::now());
+                    }
                 }
             }
         }
@@ -214,7 +264,11 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
             if let Some((w, _)) = &win {
                 w.set_visible(false);
             }
+            if shown {
+                crate::sys::log(&format!("panel closed: {why}"));
+            }
             shown = false;
+            check_at = None;
         }
         if let Some(at) = want_open {
             if win.is_none() {
@@ -248,9 +302,18 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool) -> ! {
                 place(w, target, at);
                 w.set_visible(true);
                 w.set_focus();
+                opened_at = Some(Instant::now());
+                refocus_tries = 0;
+                check_at = None;
+                crate::sys::log(&format!("panel opened: {why}"));
                 let _ = v.evaluate_script("document.body.classList.remove('in');requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('in')))");
                 shown = true;
             }
+        }
+        if selftest && selftest_start.elapsed() > Duration::from_secs(7) {
+            let visible = shown && win.as_ref().map(|(w, _)| w.is_visible()).unwrap_or(false);
+            crate::sys::log(&format!("selftest: panel visible after 7s = {visible}"));
+            std::process::exit(if visible { 0 } else { 1 });
         }
         if shared.lock().unwrap().quit {
             tray = None;

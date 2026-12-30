@@ -41,8 +41,14 @@ fn main() {
         sys::set_autostart(false);
         return;
     }
+    let selftest = args.iter().any(|a| a == "--selftest-panel");
     let background = args.iter().any(|a| a == "--background") || sys::started_by_windows();
 
+    if selftest {
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        let app = app::new_loop();
+        app::run(app, shared, true, true);
+    }
     if let Some(h) = args.iter().find_map(|a| parse_link(a)) {
         sys::save_pending(&h);
     }
@@ -83,7 +89,7 @@ fn main() {
     });
     let worker = shared.clone();
     std::thread::spawn(move || run(worker));
-    app::run(app, shared, !background || !configured)
+    app::run(app, shared, !background || !configured, false)
 }
 
 pub fn apply_pending(shared: &Arc<Mutex<Shared>>) {
