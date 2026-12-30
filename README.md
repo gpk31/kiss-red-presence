@@ -6,7 +6,7 @@ You design the card on kiss.red in **Studio > Rich presence** (live Discord prev
 
 ## Install
 
-1. Download `kiss-red-presence.exe` from https://github.com/gpk31/kiss-red-presence/releases/latest and double-click it.
+1. Download the app from kiss.red (Studio > Discord, top of the page) and double-click it. It updates itself after that.
 2. The app's own small window opens. Type your kiss.red username and press **Save**. "Start with Windows" is on by default.
 3. Keep the Discord desktop app open. Your card appears on your Discord profile within a minute. Close the page whenever you like; the app keeps running. Open the exe again any time to get the page back (settings, status, quit).
 
@@ -46,7 +46,7 @@ MIT licence.
 
 ## Mac and Linux
 
-The same code builds for Mac (Apple Silicon) and Linux; both are on the [releases page](https://github.com/gpk31/kiss-red-presence/releases/latest).
+The same code builds for Mac (Apple Silicon) and Linux; both are on kiss.red (Studio > Discord).
 
 - **Mac:** unzip `kiss-red-presence-mac.zip`, drag *kiss.red presence* to Applications, open it. It is not signed with an Apple Developer certificate, so the first time macOS says it cannot verify the app: open System Settings > Privacy & Security, scroll down and press "Open Anyway" (on older macOS: right click the app > Open). It lives in the menu bar. Music: Spotify and Apple Music are read through AppleScript; macOS asks once to allow it.
 - **Linux:** needs GTK3 and the AppIndicator library (on GNOME the "AppIndicator" shell extension). Music needs `playerctl`. Unpack, run `./kiss-red-presence-linux`.

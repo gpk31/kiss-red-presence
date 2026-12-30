@@ -5,6 +5,7 @@ mod ipc;
 mod logic;
 mod single;
 mod sys;
+mod update;
 mod web;
 
 use logic::*;
@@ -62,10 +63,21 @@ fn main() {
         sys::save_pending(&h);
     }
     sys::retire_old_copy();
-    let instance = match single::acquire() {
-        single::Role::First(i) => i,
-        single::Role::Second => return,
+    let after_update = args.iter().any(|a| a == "--after-update");
+    let mut tries = 0;
+    let instance = loop {
+        match single::acquire() {
+            single::Role::First(i) => break i,
+            single::Role::Second => {
+                tries += 1;
+                if !after_update || tries > 40 {
+                    return;
+                }
+                sleep(Duration::from_millis(300));
+            }
+        }
     };
+    update::cleanup();
     sys::log("start");
     sys::register_protocol();
 
@@ -98,6 +110,7 @@ fn main() {
     });
     let worker = shared.clone();
     std::thread::spawn(move || run(worker));
+    update::start(shared.clone());
     app::run(app, shared, !background || !configured, false)
 }
 

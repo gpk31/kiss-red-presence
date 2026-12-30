@@ -134,7 +134,11 @@ jobs:
     needs: [exe, mac, linux, msix]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
       - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload latest msix/kiss-red-presence.msix mac/kiss-red-presence-mac.zip linux/kiss-red-presence-linux-x86_64.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          gh release upload latest msix/kiss-red-presence.msix mac/kiss-red-presence-mac.zip linux/kiss-red-presence-linux-x86_64.tar.gz --clobber --repo "$GITHUB_REPOSITORY"
+          grep -m1 '^version' Cargo.toml | cut -d'"' -f2 > version.txt
+          gh release upload latest version.txt --clobber --repo "$GITHUB_REPOSITORY"

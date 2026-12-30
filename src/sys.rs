@@ -41,6 +41,31 @@ pub fn save_config(cfg: &Map<String, Value>) -> std::io::Result<()> {
 }
 
 
+pub fn http_download(url: &str, path: &std::path::Path, max: u64) -> bool {
+    if !url.starts_with("https://kiss.red/") {
+        return false;
+    }
+    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    cmd.args(["-s", "-f", "-m", "120", "--proto", "=https", "--max-filesize", &max.to_string(), "-A", "kiss-red-presence", "-o"]).arg(path).args(["--", url]).stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
+    hide(&mut cmd).status().map(|s| s.success()).unwrap_or(false)
+}
+
+pub fn reports_version(exe: &std::path::Path, version: &str) -> bool {
+    let mut cmd = Command::new(exe);
+    cmd.arg("--version").stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null());
+    match hide(&mut cmd).output() {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).trim() == format!("kiss-red-presence {version}"),
+        Err(_) => false,
+    }
+}
+
+pub fn spawn_updated(exe: &std::path::Path) -> bool {
+    let mut cmd = Command::new(exe);
+    cmd.args(["--after-update", "--background"]);
+    cmd.stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
+    hide(&mut cmd).spawn().is_ok()
+}
+
 pub fn http_get(url: &str, timeout_secs: u32) -> Option<(u16, String)> {
     if !url.starts_with("https://") {
         return None;

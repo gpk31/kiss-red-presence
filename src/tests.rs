@@ -192,3 +192,34 @@ fn app_link_and_auto_lookup_helpers() {
     assert_eq!(parse_link("kiss-red://connect?user=../x"), None);
     assert_eq!(parse_link("https://kiss.red/anna"), None);
 }
+
+#[test]
+fn update_manifest_signature_and_versions() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let sk = SigningKey::from_bytes(&[7u8; 32]);
+    let key_hex: String = sk.verifying_key().to_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    let m = format!(r#"{{"version":"3.4.0","issued":1,"files":{{"windows":{{"sha256":"{}","size":800000}}}}}}"#, "ab".repeat(32));
+    let sig = sk.sign(m.as_bytes()).to_bytes();
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut s = String::new();
+    for c in sig.chunks(3) {
+        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        s.push(T[(n >> 18) as usize & 63] as char);
+        s.push(T[(n >> 12) as usize & 63] as char);
+        s.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        s.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    let text = serde_json::json!({"m": m, "s": s}).to_string();
+    let rel = crate::update::verify_manifest(&key_hex, &text, "windows").unwrap();
+    assert_eq!(rel.version, "3.4.0");
+    assert_eq!(rel.size, 800000);
+    assert!(crate::update::verify_manifest(&key_hex, &text, "mac").is_none());
+    let tampered = text.replace("3.4.0", "3.9.0");
+    assert!(crate::update::verify_manifest(&key_hex, &tampered, "windows").is_none());
+    let other: String = SigningKey::from_bytes(&[8u8; 32]).verifying_key().to_bytes().iter().map(|b| format!("{b:02x}")).collect();
+    assert!(crate::update::verify_manifest(&other, &text, "windows").is_none());
+    assert!(crate::update::is_newer("3.10.0", "3.9.9"));
+    assert!(!crate::update::is_newer("3.3.0", "3.3.0"));
+    assert!(!crate::update::is_newer("3.2.9", "3.3.0"));
+    assert!(!crate::update::is_newer("x", "3.3.0"));
+}
