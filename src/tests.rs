@@ -73,11 +73,15 @@ fn card_becomes_an_activity_with_the_note() {
     assert_eq!(c.small, "");
     let a = build_card_activity(&c, 1_800_000_000_000);
     assert_eq!(a["details"], "kiss me");
-    assert_eq!(a["state"], "kiss.red/anna · hello");
+    assert_eq!(a["state"], "kiss.red/anna");
     assert_eq!(a["status_display_type"], 1);
     assert_eq!(a["assets"]["large_text"], "hello");
     assert!(a["assets"].get("small_image").is_none());
     assert_eq!(a["buttons"][0]["url"], "https://kiss.red/anna");
+    let art = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "\n  /|\\\r\n (o.o)\t\n  \n"})).unwrap();
+    assert_eq!(art.bio, "  /|\\\n (o.o)");
+    assert_eq!(build_card_activity(&art, 1)["assets"]["large_text"], "  /|\\\n (o.o)");
+    assert_eq!(build_card_activity(&art, 1)["assets"]["large_image"], "https://kiss.red/apple-touch-icon.png");
     assert!(parse_card(&json!({"handle": "../x", "title": "ok ok"})).is_none());
     assert!(parse_card(&json!({"handle": "anna", "title": "x"})).is_none());
     assert!(parse_card(&Value::Null).is_none());
