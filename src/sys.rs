@@ -66,6 +66,16 @@ pub fn spawn_updated(exe: &std::path::Path) -> bool {
     hide(&mut cmd).spawn().is_ok()
 }
 
+pub fn ping_card_day(discord_id: &str) {
+    if discord_id.is_empty() || !discord_id.bytes().all(|b| b.is_ascii_digit()) {
+        return;
+    }
+    let body = format!("{{\"discord_id\":\"{discord_id}\"}}");
+    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    cmd.args(["-s", "-m", "20", "--proto", "=https", "-A", "kiss-red-presence", "-H", "Content-Type: application/json", "-d", &body, "--", "https://api.kiss.red/v1/public/presence-ping"]).stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
+    let _ = hide(&mut cmd).status();
+}
+
 pub fn http_get(url: &str, timeout_secs: u32) -> Option<(u16, String)> {
     if !url.starts_with("https://") {
         return None;

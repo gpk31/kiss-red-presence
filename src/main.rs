@@ -157,6 +157,7 @@ fn run(shared: Arc<Mutex<Shared>>) {
     let mut card_state = String::new();
     let mut card_at: Option<Instant> = None;
     let mut sent_key = String::new();
+    let mut pinged_day = 0i64;
     let mut name_mode = 0u8;
     let mut awaiting_name: Option<String> = None;
     let mut sent_start = 0i64;
@@ -260,6 +261,12 @@ fn run(shared: Arc<Mutex<Shared>>) {
                     if !same && gap_ok && discord.set_activity(Some(&d.activity)) {
                         if d.key.starts_with("c|") {
                             sys::log(&format!("card sent: {}", d.activity));
+                            let today = logic::today_days();
+                            if pinged_day != today && !discord.user_id.is_empty() {
+                                pinged_day = today;
+                                let id = discord.user_id.clone();
+                                std::thread::spawn(move || sys::ping_card_day(&id));
+                            }
                         }
                         awaiting_name = d.activity.get("name").and_then(Value::as_str).map(|s| s.to_string());
                         sent_key = d.key;
