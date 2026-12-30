@@ -69,11 +69,14 @@ jobs:
           $p.WaitForExit()
           Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
           exit $p.ExitCode
-      - uses: actions/upload-artifact@v4
+      - name: Attach the picture to the release page
         if: always()
-        with:
-          name: panel-screenshot
-          path: panel.png
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Move-Item panel.png panel-preview.png -Force
+          gh release upload latest panel-preview.png --clobber
   mac:
     needs: test
     runs-on: macos-latest
