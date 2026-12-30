@@ -12,6 +12,7 @@ pub struct Shared {
     pub discord: bool,
     pub showing: String,
     pub card: String,
+    pub card_info: Value,
     pub dirty: bool,
     pub quit: bool,
     pub lookup: bool,
@@ -64,6 +65,7 @@ fn status_json(shared: &Arc<Mutex<Shared>>) -> Value {
         "discord": s.discord,
         "showing": s.showing,
         "card": s.card,
+        "card_info": s.card_info,
         "handle": t("handle"),
         "mode": mode,
         "cover": b("cover", true),
@@ -107,59 +109,106 @@ const PAGE: &str = r##"<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>kiss.red presence</title><link rel="icon" href="data:image/png;base64,{{ICON}}">
 <style>
-*{box-sizing:border-box}html,body{overflow-x:hidden}body{margin:0;background:#0b0b10;color:#ececf1;font:13px/1.4 system-ui,Segoe UI,sans-serif;padding:12px 12px 12px;overflow-y:auto}
-main{width:100%}h1{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}h1 span{color:#cc97ab}h1 small{margin-left:auto;color:#6c6c7a;font-weight:400;font-size:11px}
-.card{background:#14141c;border:1px solid #23232f;border-radius:12px;padding:10px 12px;margin-bottom:8px}
-.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}.chip{padding:2px 9px;border-radius:99px;background:#1d1d29;font-size:12px}.on{color:#5fd68a}.off{color:#ff8a8a}
-.now{font-size:12.5px;color:#c9c9d6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}label{display:block;font-size:12px;color:#9a9aa8;margin:8px 0 3px}label:first-child{margin-top:0}
-input[type=text],select{width:100%;padding:6px 9px;border-radius:8px;border:1px solid #2d2d3b;background:#0f0f16;color:#fff;font:inherit}
-.pre{display:flex;align-items:center;border:1px solid #2d2d3b;border-radius:8px;background:#0f0f16}.pre span{padding-left:9px;color:#9a9aa8}.pre input{border:0;background:transparent}
-.chk{display:flex;gap:7px;align-items:center;margin:7px 0 0;color:#ececf1;font-size:12.5px}.chk label{margin:0;color:inherit;font-size:12.5px}
-button{padding:6px 14px;border-radius:8px;border:0;background:#cc97ab;color:#1a1016;font:600 13px system-ui;cursor:pointer}button.g{background:#23232f;color:#ececf1}
-a{color:#cc97ab}.msg{font-size:12px;margin-left:8px}.warn{background:#2a1d22;border-color:#4a2c36;font-size:12.5px}
-.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}.foot a{margin-right:8px}
-main{transform:translateY(14px);opacity:0;transition:transform .22s cubic-bezier(.2,.8,.2,1),opacity .18s ease}body.in main{transform:none;opacity:1}
+*{box-sizing:border-box}html,body{margin:0;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;background:#0a0a0f}::-webkit-scrollbar{display:none}
+body{color:#ececf1;font:13px/1.4 system-ui,"Segoe UI",sans-serif;padding:14px 14px 12px;user-select:none;background:radial-gradient(120% 60% at 50% -10%,rgba(204,151,171,.16),transparent 60%),#0a0a0f}
+main{transform:translateY(14px);opacity:0;transition:transform .26s cubic-bezier(.2,.8,.2,1),opacity .2s ease}body.in main{transform:none;opacity:1}
+.top{display:flex;align-items:center;gap:8px;margin-bottom:12px}.top img{border-radius:7px}.top b{font-size:14px;letter-spacing:.2px}.top b i{font-style:normal;color:#cc97ab}.top .sp{flex:1}
+.x{width:26px;height:26px;padding:0;border-radius:8px;background:transparent;color:#7d7d8c;font-size:13px;line-height:26px}.x:hover{background:#2a1d22;color:#ff9aa8}
+.hero{position:relative;border-radius:18px;padding:14px;background:linear-gradient(160deg,#1a1a24,#12121a);border:1px solid #262633;box-shadow:0 10px 30px -12px rgba(204,151,171,.35),inset 0 1px 0 rgba(255,255,255,.04);overflow:hidden}
+.hero:before{content:"";position:absolute;inset:-40% -20% auto auto;width:200px;height:200px;background:radial-gradient(circle,rgba(204,151,171,.28),transparent 65%);pointer-events:none}
+.verb{font-size:11px;font-weight:700;color:#a4a4b4;letter-spacing:.3px;margin-bottom:10px;position:relative}.verb b{color:#fff}
+.pv{display:flex;gap:12px;align-items:center;position:relative}
+.art{position:relative;width:64px;height:64px;flex-shrink:0}.art .l{width:64px;height:64px;border-radius:12px;object-fit:cover;background:#23232f;display:block}.art .s{position:absolute;right:-5px;bottom:-5px;width:24px;height:24px;border-radius:50%;object-fit:cover;border:3px solid #14141c;background:#14141c}
+.ph{width:64px;height:64px;border-radius:12px;background:linear-gradient(135deg,#2a2030,#1b1b26);display:grid;place-items:center;color:#cc97ab;font-weight:800;font-size:22px}
+.tx{min-width:0;display:flex;flex-direction:column;gap:2px}.tx .t{font-size:15px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tx .b{font-size:12px;color:#c4c4d0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tx .btn{margin-top:6px;align-self:flex-start;font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;background:#2b2b38;color:#dcdce6}
+.empty{position:relative;text-align:center;padding:6px 4px}.empty .h{font-size:14px;font-weight:700;color:#fff;margin-bottom:4px}.empty .d{color:#a4a4b4;font-size:12px;margin-bottom:10px}
+.cta{display:inline-block;padding:8px 16px;border-radius:99px;background:#cc97ab;color:#1a1016;font-weight:700;font-size:12.5px;text-decoration:none;box-shadow:0 6px 18px -6px rgba(204,151,171,.7)}.cta:hover{filter:brightness(1.08)}
+.stat{display:flex;align-items:center;gap:8px;margin:10px 2px 12px;font-size:12px;color:#b4b4c2}.dot{width:8px;height:8px;border-radius:50%;background:#ff7a8a;box-shadow:0 0 0 3px rgba(255,122,138,.15)}.dot.ok{background:#5fd68a;box-shadow:0 0 0 3px rgba(95,214,138,.16)}.dot.wait{background:#f0b36a;box-shadow:0 0 0 3px rgba(240,179,106,.15)}
+.stat .sv{margin-left:auto;color:#5fd68a;opacity:0;transition:opacity .25s}.stat .sv.on{opacity:1}.stat .sv.bad{color:#ff8a8a}
+.warn{margin-bottom:12px;padding:10px 12px;border-radius:12px;background:#2a1d22;border:1px solid #4a2c36;font-size:12px;color:#e8d0d6}.warn .row{margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sec{background:#101018;border:1px solid #222230;border-radius:16px;padding:12px}
+.lab{font-size:11px;font-weight:600;color:#8b8b9a;margin:0 0 5px;letter-spacing:.3px}.lab+*{margin-bottom:12px}
+.pre{display:flex;align-items:center;border:1px solid #2a2a38;border-radius:10px;background:#0b0b11;transition:border-color .15s,box-shadow .15s}.pre:focus-within{border-color:#cc97ab;box-shadow:0 0 0 3px rgba(204,151,171,.15)}.pre span{padding-left:11px;color:#6f6f80}
+input[type=text]{width:100%;padding:8px 10px;border:0;background:transparent;color:#fff;font:inherit;outline:0;user-select:text}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:11px;background:#0b0b11;border:1px solid #2a2a38}
+.seg button{padding:7px 0;border-radius:8px;background:transparent;color:#9a9aa8;font:600 12px system-ui;border:0;cursor:pointer;transition:background .15s,color .15s}.seg button.on{background:#cc97ab;color:#1a1016;box-shadow:0 4px 12px -4px rgba(204,151,171,.7)}.seg button:not(.on):hover{color:#fff}
+.hint{font-size:11.5px;color:#7d7d8c;margin-top:6px;min-height:1.4em}
+.tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12.5px;color:#d8d8e2;cursor:pointer}
+.sw{position:relative;width:34px;height:20px;border-radius:99px;background:#2a2a38;transition:background .18s;flex-shrink:0}.sw:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .18s}.tg input{display:none}.tg input:checked+.sw{background:#cc97ab}.tg input:checked+.sw:after{transform:translateX(14px);background:#1a1016}
+#mus{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}
+.foot{display:flex;align-items:center;gap:12px;margin:12px 2px 0;font-size:11.5px;color:#6f6f80}.foot a{color:#a8a8b8;text-decoration:none}.foot a:hover{color:#cc97ab}.foot .v{margin-left:auto}
+button{font-family:inherit;cursor:pointer;border:0}
 </style></head><body><main id="m0">
-<h1><img src="data:image/png;base64,{{ICON}}" width="22" height="22" alt="" style="border-radius:6px"><span>kiss.red</span> presence <small>v{{VERSION}}</small></h1>
-<div class="card warn" id="setup" hidden>The app looks for your kiss.red account by itself. If it cannot, type your username below and press Save.<div class="msg" id="notice" style="margin:4px 0 0"></div><div style="margin-top:8px"><button class="g" id="auto">Use my linked Discord account</button> <a href="https://kiss.red/studio" target="_blank">Connect on kiss.red</a></div></div>
-<div class="card"><div class="row"><span class="chip" id="cd">Discord: …</span><span class="chip" id="cc">Card: …</span></div><div class="now" id="now"></div></div>
-<div class="card">
-<label for="h">Your kiss.red username</label><div class="pre"><span>kiss.red/</span><input type="text" id="h" maxlength="40" autocomplete="off" spellcheck="false"></div>
-<label for="m">What to show</label><select id="m"><option value="card">My card from Studio</option><option value="music">The music playing on this PC</option><option value="auto">Music while playing, my card otherwise</option></select>
+<div class="top"><img src="data:image/png;base64,{{ICON}}" width="22" height="22" alt=""><b><i>kiss.red</i> presence</b><span class="sp"></span><button class="x" id="quit" title="Quit the app">&#x2715;</button></div>
+<div class="warn" id="setup" hidden>I look for your kiss.red account by myself. If I cannot find it, type your username below.<div id="notice" style="margin-top:4px;color:#f0b36a"></div><div class="row"><button class="cta" id="auto" style="border:0">Use my linked Discord account</button><a href="https://kiss.red/studio" target="_blank" rel="noopener noreferrer" style="color:#cc97ab;font-size:12px">Connect on kiss.red</a></div></div>
+<div class="hero" id="hero"></div>
+<div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
+<div class="sec">
+<div class="lab">YOUR KISS.RED USERNAME</div><div class="pre"><span>kiss.red/</span><input type="text" id="h" maxlength="40" autocomplete="off" spellcheck="false"></div>
+<div class="lab">WHAT TO SHOW</div><div class="seg" id="seg"><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Both</button></div>
+<div class="hint" id="hint"></div>
 <div id="mus" hidden>
-<div class="chk"><input type="checkbox" id="c"><label for="c">Find cover art (sends song and artist to Apple's public search)</label></div>
-<div class="chk"><input type="checkbox" id="p"><label for="p">Show a progress bar</label></div>
-<label for="f">Only music from apps containing (optional)</label><input type="text" id="f" maxlength="40" placeholder="spotify"></div>
-<div class="chk"><input type="checkbox" id="s"><label for="s">Start when I sign in</label></div>
-<div style="margin-top:10px"><button id="save">Save</button><span class="msg" id="msg"></span></div></div>
-<div class="card foot"><span><a href="https://kiss.red/studio" target="_blank" rel="noopener noreferrer">Design your card</a><a href="https://github.com/gpk31/kiss-red-presence" target="_blank" rel="noopener noreferrer">Source</a></span><button class="g" id="quit">Quit</button></div>
+<label class="tg"><span>Find cover art</span><input type="checkbox" id="c"><i class="sw"></i></label>
+<label class="tg"><span>Progress bar</span><input type="checkbox" id="p"><i class="sw"></i></label>
+<div class="lab" style="margin-top:8px">ONLY MUSIC FROM APPS CONTAINING</div><div class="pre"><input type="text" id="f" maxlength="40" placeholder="spotify (optional)"></div>
+</div>
+<label class="tg" style="margin-top:6px"><span id="slab">Start when I sign in</span><input type="checkbox" id="s"><i class="sw"></i></label>
+</div>
+<div class="foot"><a href="https://kiss.red/studio" target="_blank" rel="noopener noreferrer">Design your card</a><a href="https://github.com/gpk31/kiss-red-presence" target="_blank" rel="noopener noreferrer">Source</a><span class="v">v{{VERSION}}</span></div>
 </main><script>
 const pend={};let seq=0;
 document.addEventListener('keydown',e=>{if(e.key==='Escape')window.ipc.postMessage(JSON.stringify({id:0,path:'/ui/hide',body:''}))});
 addEventListener('load',()=>requestAnimationFrame(()=>document.body.classList.add('in')));
 window.fetch=(url,o)=>new Promise(res=>{const id=++seq;pend[id]=res;window.ipc.postMessage(JSON.stringify({id,path:url,body:(o&&o.body)||""}))});
 window.__r=(id,status,text)=>{const r=pend[id];delete pend[id];if(r)r({ok:status<300,status,json:async()=>JSON.parse(text)})};
-const $=i=>document.getElementById(i);let filled=false;
-function msg(t,bad){$("msg").textContent=t||"";$("msg").style.color=bad?"#ff8a8a":"#5fd68a"}
-function show(s){
- $("cd").textContent="Discord: "+(s.discord?"connected":"not found (open the Discord app)");$("cd").className="chip "+(s.discord?"on":"off");
- const cm={ok:"your card is on",off:"your card is off in Studio",offline:"could not reach kiss.red","":"-"};
- $("cc").textContent="Card: "+(s.mode==="music"?"not used":cm[s.card]||"-");
- $("now").textContent=s.showing?"Showing now: "+s.showing:"Nothing shown right now.";
+const $=i=>document.getElementById(i);let mode="card",filled=false,S=null,timer=0,svT=0;
+const VERB={0:"Playing",2:"Listening to",3:"Watching",5:"Competing in"};
+const HINT={card:"Shows the card you designed in Studio.",music:"Shows the song playing on this PC.",auto:"Music while something plays, your card the rest of the time."};
+function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+function flag(t,bad){const v=$("sv");v.textContent=t;v.className="sv on"+(bad?" bad":"");clearTimeout(svT);if(!bad)svT=setTimeout(()=>v.className="sv",1400)}
+function settings(){return{handle:$("h").value,mode,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,appFilter:$("f").value}}
+function queue(){clearTimeout(timer);timer=setTimeout(commit,550)}
+async function commit(){timer=0;try{const r=await fetch("/api/config",{method:"POST",body:JSON.stringify(settings())});const j=await r.json();if(!r.ok){flag(j.error||"Could not save",true)}else{flag("Saved \u2713");render(j)}}catch(e){flag("Could not save",true)}}
+function hero(s){
+ const h=$("hero");h.textContent="";
+ const info=s.card_info;
+ if(s.mode==="music"){
+  const e=el("div","empty");e.append(el("div","h",s.showing?"Now playing":"Waiting for music"),el("div","d",s.showing?s.showing.replace(/^music: ?/i,""):"Play something on this PC and it appears in Discord."));h.append(e);return}
+ if(s.card==="ok"&&info){
+  const v=el("div","verb");v.append(document.createTextNode((VERB[info.kind]||"Listening to")+" "));v.append(el("b",null,"kiss.red"));h.append(v);
+  const pv=el("div","pv"),art=el("div","art");
+  if(/^https:\/\/media\.kiss\.red\//.test(info.large)){const i=el("img","l");i.alt="";i.src=info.large;art.append(i)}else art.append(el("div","ph","k."));
+  if(/^https:\/\/media\.kiss\.red\//.test(info.small)){const i=el("img","s");i.alt="";i.src=info.small;art.append(i)}
+  const tx=el("div","tx");tx.append(el("div","t",info.title),el("div","b","kiss.red/"+s.handle+(info.bio?" \u00b7 "+info.bio:"")),el("div","btn","Open my kiss.red page"));
+  pv.append(art,tx);h.append(pv);return}
+ const e=el("div","empty");
+ if(s.card==="off"){e.append(el("div","h","Your card is off"),el("div","d","Turn it on in Studio and it shows up in Discord."));const a=el("a","cta","Turn it on in Studio");a.href="https://kiss.red/studio";a.target="_blank";a.rel="noopener noreferrer";e.append(a)}
+ else if(s.card==="offline"){e.append(el("div","h","Cannot reach kiss.red"),el("div","d","Check your internet connection. I keep trying."))}
+ else{e.append(el("div","h","Add your username"),el("div","d","Type it below and your card appears here."))}
+ h.append(e)}
+function render(s){
+ S=s;
+ const ok=s.discord&&s.showing;$("dot").className="dot "+(ok?"ok":s.discord?"wait":"");
+ $("st").textContent=!s.discord?"Discord not found. Open the Discord app.":ok?"Live in Discord":s.mode==="music"?"Ready, waiting for music":s.card==="off"?"Connected, your card is off":s.card==="offline"?"Connected, kiss.red unreachable":"Connected";
  $("setup").hidden=s.configured&&!s.notice;$("notice").textContent=s.notice||"";
- if(s.packaged&&!$("s").parentElement.hidden){$("s").parentElement.hidden=true;$("s").parentElement.insertAdjacentHTML("afterend","<div class=\"sub\">To start with Windows, turn this app on in Windows Settings → Apps → Startup.</div>")}
- if(!filled){filled=true;$("h").value=s.handle;$("m").value=s.mode;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("f").value=s.appFilter}
-}
-async function poll(){try{show(await (await fetch("/api/status")).json())}catch(e){$("cd").textContent="The app was closed";$("cd").className="chip off"}}
-$("auto").onclick=async()=>{show(await (await fetch("/api/autofind",{method:"POST",body:"{}"})).json())};
-$("save").onclick=async()=>{msg("Saving…");const r=await fetch("/api/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({handle:$("h").value,mode:$("m").value,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,appFilter:$("f").value})});const j=await r.json();if(!r.ok){msg(j.error||"Could not save",true)}else{msg("Saved.");show(j)}};
-$("quit").onclick=async()=>{await fetch("/api/quit",{method:"POST",body:"{}"});$("cd").textContent="The app was closed"};
-function fit(){const h=Math.ceil($("m0").getBoundingClientRect().height)+26;if(h!==fit.h){fit.h=h;window.ipc.postMessage(JSON.stringify({id:0,path:'/ui/size',body:String(h)}))}}
-function musv(){$("mus").hidden=$("m").value==="card";fit()}
-$("m").addEventListener("change",musv);
-const _show=show;show=function(s){_show(s);musv()};
-addEventListener("load",()=>{musv();setTimeout(fit,50)});
-poll();setInterval(()=>{poll();fit()},2000);
+ hero(s);
+ if(!filled){filled=true;mode=s.mode;$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("f").value=s.appFilter;
+  if(s.packaged){$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}
+ else if(s.handle&&s.handle!==$("h").value&&document.activeElement!==$("h")){$("h").value=s.handle}
+ for(const b of $("seg").children)b.classList.toggle("on",b.dataset.m===mode);
+ $("mus").hidden=mode==="card";
+ $("hint").textContent=HINT[mode]+($("hint").dataset.pk?" To start with Windows, turn this app on in Windows Settings > Apps > Startup.":"");
+ fit()}
+function fit(){const h=document.body.offsetHeight+2;if(h!==fit.h){fit.h=h;window.ipc.postMessage(JSON.stringify({id:0,path:'/ui/size',body:String(h)}))}}
+for(const b of $("seg").children)b.onclick=()=>{mode=b.dataset.m;render(Object.assign({},S,{mode}));queue()};
+for(const i of ["h","f"])$(i).addEventListener("input",queue);
+for(const i of ["c","p","s"])$(i).addEventListener("change",queue);
+$("auto").onclick=async()=>{render(await (await fetch("/api/autofind",{method:"POST",body:"{}"})).json())};
+$("quit").onclick=async()=>{await fetch("/api/quit",{method:"POST",body:"{}"});$("st").textContent="The app was closed";$("dot").className="dot"};
+async function poll(){if(document.activeElement===$("h")||timer)return;try{render(await (await fetch("/api/status")).json())}catch(e){$("st").textContent="The app was closed"}}
+new ResizeObserver(fit).observe($("m0"));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
+poll();setInterval(poll,2000);
 </script></body></html>
 "##;
 

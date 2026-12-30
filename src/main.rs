@@ -46,6 +46,15 @@ fn main() {
 
     if selftest {
         let shared = Arc::new(Mutex::new(Shared::default()));
+        {
+            let mut s = shared.lock().unwrap();
+            s.cfg.insert("handle".into(), json!("kiss"));
+            s.cfg.insert("mode".into(), json!("card"));
+            s.discord = true;
+            s.card = "ok".into();
+            s.showing = "your card (kitty)".into();
+            s.card_info = json!({"title": "kitty", "bio": "sweet little vampire", "large": "", "small": "", "kind": 2});
+        }
         let app = app::new_loop();
         app::run(app, shared, true, true);
     }
@@ -191,6 +200,7 @@ fn run(shared: Arc<Mutex<Shared>>) {
         {
             let mut s = shared.lock().unwrap();
             s.card = card_state.clone();
+            s.card_info = card.as_ref().map(|c| json!({"title": c.title, "bio": c.bio, "large": c.large, "small": c.small, "kind": c.kind})).unwrap_or(Value::Null);
             s.showing = desired.as_ref().map(|d| d.label.clone()).unwrap_or_default();
         }
         if discord.ready() {
