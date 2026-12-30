@@ -20,6 +20,7 @@ pub struct Shared {
     pub connect: bool,
     pub disconnect: bool,
     pub link: String,
+    pub linkcode: String,
     pub notice: String,
     pub update: String,
     pub cards_info: Value,
@@ -90,6 +91,7 @@ fn status_json(shared: &Arc<Mutex<Shared>>) -> Value {
         "handle": t("handle"),
         "verified": t("token").len() == 64,
         "link": s.link,
+        "linkcode": s.linkcode,
         "mode": mode,
         "cover": b("cover", true),
         "progressBar": b("progressBar", false),
@@ -184,7 +186,7 @@ button{font-family:inherit;cursor:pointer;border:0}
 <div class="hero" id="hero"></div>
 <div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
 <div class="sec">
-<div class="lab">YOUR KISS.RED ACCOUNT</div><div class="pre acct"><span>kiss.red/</span><span id="hn" class="hn"></span><em id="vf"></em><button id="conn" class="mini">Connect</button><button id="disc" class="mini ghost">Disconnect</button></div><div class="hint" id="lk" hidden></div>
+<div class="lab">YOUR KISS.RED ACCOUNT</div><div class="pre acct"><span>kiss.red/</span><span id="hn" class="hn"></span><em id="vf"></em><button id="conn" class="mini">Connect</button><button id="disc" class="mini ghost">Disconnect</button></div><div class="hint" id="lk" hidden></div><div class="pre acct" id="lc" hidden><span>Code</span><span id="lcv" class="hn"></span><button id="lcp" class="mini ghost">Copy link</button></div>
 <div class="lab">WHAT TO SHOW</div><div class="seg" id="seg" style="--n:3"><i class="pill"></i><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Song + card</button></div>
 <div class="hint" id="hint"></div>
 <div id="kindbox" class="col"><div class="ci"><div class="cp"><div class="lab">CARD TYPE</div><div class="seg kseg" id="kseg" style="--n:4"><i class="pill"></i><button data-k="listening">Listening</button><button data-k="playing">Playing</button><button data-k="watching">Watching</button><button data-k="competing">Competing</button></div></div></div></div>
@@ -242,7 +244,9 @@ function render(s){
  $("setup").hidden=s.configured&&!s.notice;$("notice").textContent=s.notice||"";
  hero(s);
  $("hn").textContent=s.handle||"not connected";$("vf").textContent=s.handle?(s.verified?"connected":"not confirmed"):"";$("vf").className=s.verified?"ok":"";
+ $("lcp").onclick=()=>{const u=$("lcp").dataset.u;if(!u)return;const done=()=>{$("lcp").textContent="Copied";setTimeout(()=>{$("lcp").textContent="Copy link"},1500)};if(navigator.clipboard)navigator.clipboard.writeText(u).then(done,()=>{});else done()};
  $("conn").style.display=s.verified||s.link?"none":"";$("disc").style.display=s.handle||s.verified?"":"none";
+ const lcv=s.linkcode||"";$("lc").hidden=!lcv;$("lcv").textContent=lcv?lcv.slice(0,4)+"-"+lcv.slice(4):"";$("lcp").dataset.u=lcv?"https://kiss.red/studio?link="+lcv:"";
  const lk=s.link||(s.handle&&!s.verified?"Press Connect and confirm on kiss.red. Your card keeps working meanwhile, but the 30-day badge needs this.":"");$("lk").hidden=!lk;$("lk").textContent=lk;
  if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("g").checked=s.gameMode;$("glab").style.display=s.windows?"flex":"none";$("f").value=s.appFilter;
   if(s.packaged){$("ulab").style.display="none";$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}

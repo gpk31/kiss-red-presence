@@ -139,12 +139,17 @@ fn link_flow(shared: &Arc<Mutex<Shared>>) {
         return;
     };
     sys::open_url(&format!("https://kiss.red/studio?link={code}"));
-    set_link(shared, "Confirm on the kiss.red page that just opened. Sign in there if it asks.");
+    {
+        let mut s = shared.lock().unwrap();
+        s.linkcode = code[..8].to_string();
+        s.link = "Confirm on the kiss.red page that just opened. If that browser is not signed in, copy the link or type the code in kiss.red Studio, Discord tab, in any browser where you are signed in.".to_string();
+    }
     let body = format!("{{\"code\":\"{code}\"}}");
     for _ in 0..200 {
         sleep(Duration::from_secs(3));
         let Some((status, text)) = sys::http_post("https://api.kiss.red/v1/public/presence-link/claim", None, &body, 15) else { continue };
         if status == 404 {
+            shared.lock().unwrap().linkcode = String::new();
             set_link(shared, "That link expired. Press Connect to try again.");
             return;
         }
@@ -168,10 +173,12 @@ fn link_flow(shared: &Arc<Mutex<Shared>>) {
             let _ = sys::save_config(&s.cfg);
             s.dirty = true;
             s.link = String::new();
+            s.linkcode = String::new();
             s.notice = String::new();
             return;
         }
     }
+    shared.lock().unwrap().linkcode = String::new();
     set_link(shared, "That link expired. Press Connect to try again.");
 }
 
