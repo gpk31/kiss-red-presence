@@ -95,6 +95,10 @@ fn card_becomes_an_activity_with_the_note() {
     assert_eq!(art.bio, "  /|\\\n (o.o)");
     assert_eq!(build_card_activity(&art, 1, false)["assets"]["large_text"], "  /|\\\n (o.o)");
     assert_eq!(build_card_activity(&art, 1, false)["assets"]["large_image"], "https://kiss.red/apple-touch-icon.png");
+    assert_eq!(fit_lines("aaaa\nbbbb\ncccc", 10), "aaaa\nbbbb");
+    assert_eq!(fit_lines("aaaaaaaaaaaa", 5).chars().count(), 5);
+    let long = format!("{}\n{}", "x".repeat(100), "y".repeat(100));
+    assert_eq!(parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": long})).unwrap().bio.chars().count(), 201);
     assert!(parse_card(&json!({"handle": "../x", "title": "ok ok"})).is_none());
     assert!(parse_card(&json!({"handle": "anna", "title": "x"})).is_none());
     assert!(parse_card(&Value::Null).is_none());

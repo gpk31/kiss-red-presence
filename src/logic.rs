@@ -206,7 +206,7 @@ pub fn parse_card(v: &Value) -> Option<Card> {
         _ => 2,
     };
     let keep = |u: &str| if is_media_url(u) { u.to_string() } else { String::new() };
-    Some(Card { handle: handle.to_string(), kind, title, bio: clip_lines(&clean_bio(s("bio")), 128), large: keep(s("large_url")), small: keep(s("small_url")) })
+    Some(Card { handle: handle.to_string(), kind, title, bio: clip_lines(&clean_bio(s("bio")), 256), large: keep(s("large_url")), small: keep(s("small_url")) })
 }
 
 pub fn kind_num(name: &str) -> Option<u32> {
@@ -241,7 +241,7 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
     let mut a = if custom_name {
         let mut a = json!({"type": c.kind, "name": note, "details": at_least_2(&c.title), "status_display_type": 0, "timestamps": {"start": started_ms}});
         let mut lines = c.bio.split('\n');
-        let first = clip(lines.next().unwrap_or(""), 128);
+        let first = clip_lines(lines.next().unwrap_or(""), 128);
         if !first.is_empty() {
             a["state"] = json!(at_least_2(&first));
         }
@@ -257,7 +257,7 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
         big = c.bio.split_once('\n').map(|(_, rest)| rest.to_string()).unwrap_or_default();
     }
     if !big.trim().is_empty() {
-        assets.insert("large_text".into(), json!(at_least_2(&clip_lines(&big, 128))));
+        assets.insert("large_text".into(), json!(at_least_2(&fit_lines(&big, 128))));
     }
     if !c.small.is_empty() {
         assets.insert("small_image".into(), json!(c.small));
@@ -285,7 +285,25 @@ pub fn percent_encode(s: &str) -> String {
 pub fn clean_bio(raw: &str) -> String {
     let t = raw.replace("\r\n", "\n").replace('\r', "\n");
     let t: String = t.chars().map(|c| if c == '\n' || !c.is_control() { c } else { ' ' }).collect();
-    t.trim_start_matches('\n').trim_end().lines().take(8).collect::<Vec<_>>().join("\n")
+    t.trim_start_matches('\n').trim_end().lines().take(12).collect::<Vec<_>>().join("\n")
+}
+
+pub fn fit_lines(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let mut out = String::new();
+    for line in s.split('\n') {
+        let add = if out.is_empty() { line.chars().count() } else { line.chars().count() + 1 };
+        if out.chars().count() + add > max {
+            break;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(line);
+    }
+    if out.is_empty() { clip_lines(s, max) } else { out }
 }
 
 pub fn clip_lines(s: &str, max: usize) -> String {
