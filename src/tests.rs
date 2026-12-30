@@ -303,3 +303,27 @@ fn extras_and_partner() {
     assert_eq!(bad[0].partner, "");
     assert_eq!(build_card_activity(&bad[0], 1, true)["buttons"].as_array().unwrap().len(), 1);
 }
+
+#[test]
+fn app_editing_routes_and_image_sniffing() {
+    use crate::remote::{is_remote, kind_of};
+    assert!(is_remote("/api/card/save") && is_remote("/api/pair/get") && !is_remote("/api/config") && !is_remote("/api/status"));
+    assert_eq!(kind_of(&[0x89, b'P', b'N', b'G', 1, 2]).map(|k| k.0), Some("png"));
+    assert_eq!(kind_of(&[0xff, 0xd8, 0xff, 0xe0]).map(|k| k.1), Some("image/jpeg"));
+    assert_eq!(kind_of(b"RIFF\0\0\0\0WEBPVP8 ").map(|k| k.0), Some("webp"));
+    assert!(kind_of(b"GIF89a....").is_none());
+    assert!(kind_of(b"<svg></svg>").is_none());
+}
+
+#[test]
+fn app_editing_needs_a_connection() {
+    use std::sync::{Arc, Mutex};
+    let sh = Arc::new(Mutex::new(crate::web::Shared::default()));
+    let (code, body) = crate::remote::call(&sh, "/api/card/get", "{}");
+    assert_eq!(code, 401);
+    assert!(body.contains("Connect"));
+    sh.lock().unwrap().cfg.insert("token".into(), serde_json::json!("a".repeat(64)));
+    assert_eq!(crate::remote::call(&sh, "/api/card/slot-delete", "{\"slot\":0}").0, 400);
+    assert_eq!(crate::remote::call(&sh, "/api/card/image", "{\"slot\":\"large\",\"card\":9,\"data\":\"AAAA\"}").0, 400);
+    assert_eq!(crate::remote::call(&sh, "/api/card/image", "{\"slot\":\"large\",\"card\":0,\"data\":\"AAAA\"}").0, 400);
+}

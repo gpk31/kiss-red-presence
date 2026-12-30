@@ -10,7 +10,7 @@ use std::time::Duration;
 pub const PUBLIC_KEY_HEX: &str = "38526be6a89b00a8ba74a567e029a2e38c7ee88dfa21a188acd0f3c2f2fd9f0b";
 const MANIFEST_URL: &str = "https://kiss.red/get/presence/latest.json";
 const MAX_SIZE: u64 = 6 * 1024 * 1024;
-const EVERY: Duration = Duration::from_secs(6 * 3600);
+const EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Debug, PartialEq)]
 pub struct Release {
@@ -44,7 +44,7 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
-fn b64_decode(s: &str) -> Option<Vec<u8>> {
+pub fn b64_decode(s: &str) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     let mut acc = 0u32;
     let mut bits = 0;

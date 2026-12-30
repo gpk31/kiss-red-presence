@@ -18,6 +18,10 @@ Remove it: open the page and press *Quit*, turn off "Start with Windows", delete
 
 A real service runs without a user, outside your desktop session, and needs admin rights. Discord and the Windows "now playing" information live inside your session, so a service could not reach them. This app is a per-user background program that starts when you sign in (no admin rights needed), which does the same job.
 
+## Editing your card
+
+After you connect, the panel has three tabs. **Card** edits the title, bio, photo, icon, second button and timed display of each card (up to five). **Extras** has the view counter, the together counter and the couple card. **Settings** has what to show, music options and startup. Studio on kiss.red still offers the same editor.
+
 ## Settings
 
 The app sits as a small icon next to the clock (system tray). Click it and a small panel rises above the icon (no browser, no web address; it uses the Microsoft Edge WebView2 Runtime that comes with Windows 10/11). Right click the icon for Open / Quit. Settings are saved in `%APPDATA%\kiss-red-presence\config.json`. A short log is in `log.txt` next to it, which you can send along if something does not work.

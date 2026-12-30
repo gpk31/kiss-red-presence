@@ -93,6 +93,57 @@ pub fn http_post(url: &str, bearer: Option<&str>, body: &str, timeout_secs: u32)
     Some((status, body.to_string()))
 }
 
+pub fn http_call(method: &str, url: &str, bearer: &str, body: Option<&str>, timeout_secs: u32) -> Option<(u16, String)> {
+    use std::io::Write;
+    if !url.starts_with("https://api.kiss.red/v1/studio/") || !matches!(method, "GET" | "PUT" | "POST" | "DELETE") {
+        return None;
+    }
+    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-X", method, "-H", "@-"]);
+    if let Some(b) = body {
+        cmd.args(["-H", "Content-Type: application/json", "-d", b]);
+    }
+    cmd.args(["--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
+    let mut child = hide(&mut cmd).spawn().ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(format!("Authorization: Bearer {bearer}\n").as_bytes());
+    }
+    let out = child.wait_with_output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let (body, code) = text.rsplit_once('\n')?;
+    let status: u16 = code.trim().parse().ok()?;
+    if status == 0 {
+        return None;
+    }
+    Some((status, body.to_string()))
+}
+
+pub fn http_upload(url: &str, bearer: &str, fields: &[(&str, &str)], file: &std::path::Path, mime: &str) -> Option<(u16, String)> {
+    use std::io::Write;
+    if !url.starts_with("https://api.kiss.red/v1/studio/") {
+        return None;
+    }
+    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    cmd.args(["-s", "-m", "60", "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-H", "@-"]);
+    for (k, v) in fields {
+        cmd.arg("--form-string").arg(format!("{k}={v}"));
+    }
+    cmd.arg("-F").arg(format!("file=@\"{}\";type={mime}", file.display()));
+    cmd.args(["--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
+    let mut child = hide(&mut cmd).spawn().ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(format!("Authorization: Bearer {bearer}\n").as_bytes());
+    }
+    let out = child.wait_with_output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let (body, code) = text.rsplit_once('\n')?;
+    let status: u16 = code.trim().parse().ok()?;
+    if status == 0 {
+        return None;
+    }
+    Some((status, body.to_string()))
+}
+
 pub fn http_get_auth(url: &str, bearer: &str, timeout_secs: u32) -> Option<(u16, String)> {
     use std::io::Write;
     if !url.starts_with("https://api.kiss.red/") {

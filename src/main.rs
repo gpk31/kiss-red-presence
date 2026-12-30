@@ -5,6 +5,7 @@ mod ipc;
 mod logic;
 mod single;
 mod sys;
+mod remote;
 mod update;
 mod web;
 

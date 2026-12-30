@@ -90,6 +90,17 @@ fn build_view(window: &Window, proxy: Proxy, html: String) -> Result<WebView, St
                 }
                 _ => {}
             }
+            if crate::remote::is_remote(path) {
+                let shared = shared_for_ipc.clone();
+                let proxy = ipc_proxy.clone();
+                let path = path.to_string();
+                let body = body.to_string();
+                std::thread::spawn(move || {
+                    let (code, text) = crate::remote::call(&shared, &path, &body);
+                    let _ = proxy.send_event(Ui::Reply(id, code, text));
+                });
+                return;
+            }
             let (code, text) = web::handle(&shared_for_ipc, path, body);
             let _ = ipc_proxy.send_event(Ui::Reply(id, code, text));
         })
