@@ -9,7 +9,7 @@ Show your kiss.red card or your music in Discord. Tiny, quiet, starts with Windo
 ## Description
 kiss.red Discord presence puts your kiss.red card inside Discord. Press Connect in the app, confirm on kiss.red, then design your card right in the app (photo, icon, title, bio, even several cards). It appears on your Discord profile as a rich presence.
 
-- Your card: the photo, title and bio you set in kiss.red Studio, with your kiss.red link. Up to five cards, timed cards, themes, a couple card and a together counter.
+- Your card: the photo, title and bio you set, with your kiss.red link. Up to five cards, timed cards, a couple card and a together counter.
 - Your music: show the song, artist and cover art that is playing on your PC, with an optional progress bar, or the song together with your card.
 - Tiny and quiet: a small icon next to the clock. Click it for a compact panel. It hides itself while a game is fullscreen if you ask it to.
 - Starts with Windows if you turn it on in Settings > Apps > Startup.
