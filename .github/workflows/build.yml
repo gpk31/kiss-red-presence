@@ -1,0 +1,112 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libayatana-appindicator3-dev libxdo-dev libwebkit2gtk-4.1-dev
+      - run: cargo test --locked
+      - run: cargo check --locked --target x86_64-pc-windows-msvc || (rustup target add x86_64-pc-windows-msvc && cargo check --locked --target x86_64-pc-windows-msvc)
+  exe:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la target/release/kiss-red-presence.exe
+          gh release view latest --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create latest --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "kiss.red Discord presence (Windows)" --notes "Download kiss-red-presence.exe and double-click it. See README."
+          gh release upload latest target/release/kiss-red-presence.exe --clobber --repo "$GITHUB_REPOSITORY"
+          git tag -f latest "$GITHUB_SHA"
+          git push -f origin refs/tags/latest
+  msix:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - name: Build the Store package (unsigned; the Store signs it)
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY: ${{ vars.MSIX_PUBLISHER_DISPLAY }}
+        run: ./msix/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msix
+          path: kiss-red-presence.msix
+  mac:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - name: Make the app
+        run: |
+          V=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          APP="kiss.red presence.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp target/release/kiss-red-presence "$APP/Contents/MacOS/"
+          cp assets/icon.icns "$APP/Contents/Resources/icon.icns"
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>CFBundleExecutable</key><string>kiss-red-presence</string>
+          <key>CFBundleIdentifier</key><string>red.kiss.presence</string>
+          <key>CFBundleName</key><string>kiss.red presence</string>
+          <key>CFBundleIconFile</key><string>icon</string>
+          <key>CFBundlePackageType</key><string>APPL</string>
+          <key>CFBundleShortVersionString</key><string>$V</string>
+          <key>CFBundleVersion</key><string>$V</string>
+          <key>LSMinimumSystemVersion</key><string>11.0</string>
+          <key>LSUIElement</key><true/>
+          <key>NSAppleEventsUsageDescription</key><string>kiss.red presence reads the song playing in Spotify or Music to show it in Discord.</string>
+          </dict></plist>
+          EOF
+          sed -i '' 's/^          //' "$APP/Contents/Info.plist"
+          codesign --force --deep -s - "$APP"
+          ditto -c -k --keepParent "$APP" kiss-red-presence-mac.zip
+          ls -la kiss-red-presence-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: kiss-red-presence-mac.zip
+  linux:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libgtk-3-dev libayatana-appindicator3-dev libxdo-dev libwebkit2gtk-4.1-dev
+      - run: cargo build --release --locked
+      - run: |
+          cp target/release/kiss-red-presence kiss-red-presence-linux
+          tar -czf kiss-red-presence-linux-x86_64.tar.gz kiss-red-presence-linux
+          ls -la kiss-red-presence-linux-x86_64.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: kiss-red-presence-linux-x86_64.tar.gz
+  publish-unix:
+    if: github.ref == 'refs/heads/main'
+    needs: [exe, mac, linux, msix]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload latest msix/kiss-red-presence.msix mac/kiss-red-presence-mac.zip linux/kiss-red-presence-linux-x86_64.tar.gz --clobber --repo "$GITHUB_REPOSITORY"

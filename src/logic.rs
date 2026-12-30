@@ -1,0 +1,242 @@
+use serde_json::{json, Map, Value};
+
+pub const API_ORIGIN: &str = "https://api.kiss.red";
+pub const DEFAULT_CLIENT_ID: &str = "1587724861566877708";
+
+pub fn clip(s: &str, max: usize) -> String {
+    let cleaned: String = s.chars().map(|c| if (c as u32) < 0x20 || c as u32 == 0x7f { ' ' } else { c }).collect();
+    let t = cleaned.trim();
+    if t.chars().count() > max {
+        let mut out: String = t.chars().take(max - 1).collect();
+        out.push('\u{2026}');
+        out
+    } else {
+        t.to_string()
+    }
+}
+
+pub fn at_least_2(s: &str) -> String {
+    if s.chars().count() >= 2 {
+        s.to_string()
+    } else {
+        format!("{s}\u{200b}")
+    }
+}
+
+pub fn norm(s: &str) -> String {
+    let mut out = String::new();
+    let mut space = true;
+    for c in s.to_lowercase().chars() {
+        if c.is_alphanumeric() {
+            out.push(c);
+            space = false;
+        } else if !space {
+            out.push(' ');
+            space = true;
+        }
+    }
+    out.trim().to_string()
+}
+
+pub fn is_handle(s: &str) -> bool {
+    let n = s.len();
+    (2..=32).contains(&n) && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'.' || b == b'-')
+}
+
+pub fn is_client_id(s: &str) -> bool {
+    (17..=20).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+pub fn parse_link(arg: &str) -> Option<String> {
+    let h = clean_handle(arg.strip_prefix("kiss-red://connect?user=")?);
+    is_handle(&h).then_some(h)
+}
+
+pub fn clean_handle(s: &str) -> String {
+    let t = s.trim().to_lowercase();
+    let t = t.trim_start_matches("https://").trim_start_matches("http://").trim_start_matches("www.");
+    let t = t.strip_prefix("kiss.red").unwrap_or(t);
+    t.trim_matches('/').to_string()
+}
+
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Track {
+    pub playing: bool,
+    pub app: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    pub pos: f64,
+    pub dur: f64,
+}
+
+pub fn parse_media_line(line: &str) -> Option<Track> {
+    let v: Value = serde_json::from_str(line).ok()?;
+    if !v.is_object() || v.get("error").is_some() {
+        return None;
+    }
+    let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
+    let n = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0).max(0.0);
+    let title = s("title");
+    if title.is_empty() {
+        return Some(Track::default());
+    }
+    Some(Track { playing: n("status") == 4.0, app: s("app"), title, artist: s("artist"), album: s("album"), pos: n("pos"), dur: n("dur") })
+}
+
+pub fn parse_tab_line(line: &str, mac: bool, div: f64) -> Option<Track> {
+    let mut f: Vec<&str> = line.split('\t').collect();
+    if mac {
+        if f.len() < 6 {
+            return Some(Track::default());
+        }
+        f.insert(0, "Playing");
+    }
+    if f.len() < 7 || f[2].trim().is_empty() {
+        return Some(Track::default());
+    }
+    let num = |s: &str| s.trim().replace(',', ".").parse::<f64>().unwrap_or(0.0).max(0.0) / div;
+    Some(Track {
+        playing: f[0].trim().eq_ignore_ascii_case("playing"),
+        app: f[1].trim().to_string(),
+        title: f[2].trim().to_string(),
+        artist: f[3].trim().to_string(),
+        album: f[4].trim().to_string(),
+        pos: num(f[5]),
+        dur: num(f[6]),
+    })
+}
+
+pub fn pick_cover(results: &Value, title: &str, artist: &str) -> Option<String> {
+    let t = norm(title);
+    let first = norm(artist).split(' ').next().unwrap_or("").to_string();
+    for r in results.as_array()? {
+        let art = r.get("artworkUrl100").and_then(Value::as_str).unwrap_or("");
+        if art.is_empty() {
+            continue;
+        }
+        let tn = norm(r.get("trackName").and_then(Value::as_str).unwrap_or(""));
+        if !tn.contains(&t) && !t.contains(&tn) {
+            continue;
+        }
+        if !first.is_empty() && !norm(r.get("artistName").and_then(Value::as_str).unwrap_or("")).contains(&first) {
+            continue;
+        }
+        let url = resize_art(art);
+        if let Some(rest) = url.strip_prefix("https://") {
+            let host = rest.split('/').next().unwrap_or("");
+            if host.ends_with(".mzstatic.com") && !host.contains('@') && !host.contains(':') {
+                return Some(url);
+            }
+        }
+    }
+    None
+}
+
+fn resize_art(url: &str) -> String {
+    if let Some(i) = url.rfind('/') {
+        let (head, file) = url.split_at(i + 1);
+        if let Some(j) = file.find("bb.") {
+            let dims = &file[..j];
+            if dims.contains('x') && dims.bytes().all(|b| b.is_ascii_digit() || b == b'x') {
+                return format!("{head}512x512{}", &file[j..]);
+            }
+        }
+    }
+    url.to_string()
+}
+
+pub fn build_music_activity(t: &Track, cover: Option<&str>, progress_bar: bool, now_ms: i64) -> Value {
+    let start = now_ms - (t.pos * 1000.0) as i64;
+    let mut ts = json!({"start": start});
+    if progress_bar && t.dur > 0.0 {
+        ts["end"] = json!(start + (t.dur * 1000.0) as i64);
+    }
+    let mut a = json!({"type": 2, "details": at_least_2(&clip(&t.title, 128)), "timestamps": ts});
+    if !t.artist.is_empty() {
+        a["state"] = json!(at_least_2(&clip(&t.artist, 128)));
+    }
+    if let Some(c) = cover {
+        a["assets"] = json!({"large_image": c});
+        if !t.album.is_empty() {
+            a["assets"]["large_text"] = json!(at_least_2(&clip(&t.album, 128)));
+        }
+    }
+    a
+}
+
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Card {
+    pub handle: String,
+    pub kind: u32,
+    pub title: String,
+    pub bio: String,
+    pub large: String,
+    pub small: String,
+}
+
+fn is_media_url(u: &str) -> bool {
+    let Some(rest) = u.strip_prefix("https://media.kiss.red/u/") else { return false };
+    let mut parts = rest.splitn(2, '/');
+    let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let file = file.strip_prefix("pc_large-").or_else(|| file.strip_prefix("pc_small-")).unwrap_or("");
+    let Some((hex, ext)) = file.split_once('.') else { return false };
+    hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) && matches!(ext, "png" | "jpg" | "webp")
+}
+
+pub fn parse_card(v: &Value) -> Option<Card> {
+    let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
+    let handle = s("handle");
+    if !is_handle(handle) {
+        return None;
+    }
+    let title = clip(s("title"), 60);
+    if title.chars().count() < 2 {
+        return None;
+    }
+    let kind = match s("kind") {
+        "playing" => 0,
+        "watching" => 3,
+        "competing" => 5,
+        _ => 2,
+    };
+    let keep = |u: &str| if is_media_url(u) { u.to_string() } else { String::new() };
+    Some(Card { handle: handle.to_string(), kind, title, bio: clip(s("bio"), 100), large: keep(s("large_url")), small: keep(s("small_url")) })
+}
+
+pub fn build_card_activity(c: &Card, started_ms: i64) -> Value {
+    let note = format!("kiss.red/{}", c.handle);
+    let state = if c.bio.is_empty() { note.clone() } else { format!("{note} · {}", clip(&c.bio, 128usize.saturating_sub(note.chars().count() + 3))) };
+    let mut a = json!({"type": c.kind, "details": at_least_2(&c.title), "state": state, "status_display_type": 1, "timestamps": {"start": started_ms}});
+    let mut assets = Map::new();
+    if !c.large.is_empty() {
+        assets.insert("large_image".into(), json!(c.large));
+        assets.insert("large_text".into(), json!(at_least_2(&c.title)));
+    }
+    if !c.small.is_empty() {
+        assets.insert("small_image".into(), json!(c.small));
+        assets.insert("small_text".into(), json!("kiss.red"));
+    }
+    if !assets.is_empty() {
+        a["assets"] = Value::Object(assets);
+    }
+    a["buttons"] = json!([{"label": "Open my kiss.red page", "url": format!("https://kiss.red/{}", c.handle)}]);
+    a
+}
+
+pub fn percent_encode(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}

@@ -1,0 +1,180 @@
+use crate::ipc::*;
+use crate::logic::*;
+use crate::web::{self, Shared};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
+
+fn hdr(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+    pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+}
+
+#[test]
+fn frames_round_trip_and_split() {
+    let a = encode_frame(OP_FRAME, &json!({"cmd": "SET_ACTIVITY", "x": "é"}));
+    let mut buf = a[..5].to_vec();
+    assert_eq!(take_frame(&mut buf), Ok(None));
+    buf.extend_from_slice(&a[5..]);
+    buf.extend_from_slice(&encode_frame(OP_PING, &json!({"n": 1})));
+    assert_eq!(take_frame(&mut buf), Ok(Some((OP_FRAME, json!({"cmd": "SET_ACTIVITY", "x": "é"})))));
+    assert_eq!(take_frame(&mut buf), Ok(Some((OP_PING, json!({"n": 1})))));
+    assert_eq!(take_frame(&mut buf), Ok(None));
+}
+
+#[test]
+fn oversized_frame_is_refused() {
+    let mut buf = vec![1, 0, 0, 0, 0, 0, 0, 0x40];
+    assert_eq!(take_frame(&mut buf), Err(()));
+}
+
+#[test]
+fn media_lines() {
+    let t = parse_media_line(r#"{"app":"Spotify.exe","title":" sweet ","artist":"kitty","album":"","status":4,"pos":12.5,"dur":200}"#).unwrap();
+    assert_eq!((t.playing, t.title.as_str(), t.artist.as_str(), t.pos, t.dur), (true, "sweet", "kitty", 12.5, 200.0));
+    assert!(!parse_media_line(r#"{"title":"x","status":5}"#).unwrap().playing);
+    assert_eq!(parse_media_line("{}"), Some(Track::default()));
+    assert_eq!(parse_media_line(r#"{"error":"boom"}"#), None);
+    assert_eq!(parse_media_line("nope"), None);
+}
+
+#[test]
+fn music_activity_is_a_listening_card() {
+    let t = Track { playing: true, app: "a".into(), title: "sweet".into(), artist: "kitty".into(), album: "Album".into(), pos: 31.0, dur: 120.0 };
+    let a = build_music_activity(&t, Some("https://is1-ssl.mzstatic.com/x/512x512bb.jpg"), false, 1_800_000_000_000);
+    assert_eq!(a["type"], 2);
+    assert_eq!(a["details"], "sweet");
+    assert_eq!(a["state"], "kitty");
+    assert_eq!(a["timestamps"]["start"], 1_800_000_000_000i64 - 31_000);
+    assert!(a["timestamps"].get("end").is_none());
+    assert_eq!(a["assets"]["large_text"], "Album");
+    let b = build_music_activity(&Track { title: "a".into(), dur: 100.0, ..Default::default() }, None, true, 1_000_000);
+    assert_eq!(b["timestamps"]["end"], 1_100_000);
+    assert!(b["details"].as_str().unwrap().chars().count() >= 2);
+    assert!(b.get("assets").is_none());
+}
+
+#[test]
+fn cover_must_match_and_come_from_apple() {
+    let r = json!([
+        {"trackName": "Other", "artistName": "kitty", "artworkUrl100": "https://is1-ssl.mzstatic.com/a/100x100bb.jpg"},
+        {"trackName": "Sweet", "artistName": "Kitty", "artworkUrl100": "https://evil.example/a/100x100bb.jpg"},
+        {"trackName": "Sweet (feat. X)", "artistName": "Kitty", "artworkUrl100": "https://is1-ssl.mzstatic.com/a/100x100bb.jpg"}
+    ]);
+    assert_eq!(pick_cover(&r, "sweet", "kitty"), Some("https://is1-ssl.mzstatic.com/a/512x512bb.jpg".to_string()));
+    assert_eq!(pick_cover(&r, "nothing", "kitty"), None);
+}
+
+#[test]
+fn card_becomes_an_activity_with_the_note() {
+    let c = parse_card(&json!({"handle": "anna", "kind": "watching", "title": " kiss me ", "bio": "hello",
+        "large_url": "https://media.kiss.red/u/7/pc_large-0123456789abcdef.png", "small_url": "https://evil.example/x.png"})).unwrap();
+    assert_eq!(c.kind, 3);
+    assert_eq!(c.small, "");
+    let a = build_card_activity(&c, 1_800_000_000_000);
+    assert_eq!(a["details"], "kiss me");
+    assert_eq!(a["state"], "kiss.red/anna · hello");
+    assert_eq!(a["status_display_type"], 1);
+    assert_eq!(a["assets"]["large_text"], "kiss me");
+    assert!(a["assets"].get("small_image").is_none());
+    assert_eq!(a["buttons"][0]["url"], "https://kiss.red/anna");
+    assert!(parse_card(&json!({"handle": "../x", "title": "ok ok"})).is_none());
+    assert!(parse_card(&json!({"handle": "anna", "title": "x"})).is_none());
+    assert!(parse_card(&Value::Null).is_none());
+}
+
+#[test]
+fn handles_and_ids() {
+    assert!(is_handle("a_b.c-1") && !is_handle("A b") && !is_handle("a"));
+    assert!(is_client_id("1587724861566877708") && !is_client_id("abc"));
+    assert_eq!(clean_handle(" https://www.kiss.red/Anna/ "), "anna");
+    assert_eq!(clean_handle("kiss.red/anna"), "anna");
+    assert_eq!(clean_handle("anna"), "anna");
+    assert_eq!(percent_encode("a b&é"), "a%20b%26%C3%A9");
+    assert_eq!(clip("a\u{0}b", 5), "a b");
+}
+
+#[test]
+fn dashboard_is_local_only_and_validates() {
+    let dir = std::env::temp_dir().join(format!("krs-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("XDG_CONFIG_HOME", &dir);
+    let shared = Arc::new(Mutex::new(Shared::default()));
+    let (code, out) = web::handle(&shared, "/api/status", "");
+    assert_eq!(code, 200);
+    let st: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(st["configured"], false);
+    assert!(web::page_html().contains("window.ipc.postMessage") && !web::page_html().contains("127.0.0.1"), "the page talks to the app, not to an address");
+
+    let body = json!({"handle": "https://kiss.red/Anna", "mode": "card", "cover": true, "startup": false}).to_string();
+    assert_eq!(web::handle(&shared, "/api/config", &json!({"handle": "x y", "mode": "card"}).to_string()).0, 400);
+    assert_eq!(web::handle(&shared, "/api/config", &json!({"handle": "anna", "mode": "weird"}).to_string()).0, 400);
+    assert_eq!(web::handle(&shared, "/api/nope", "").0, 404);
+    let (code, out) = web::handle(&shared, "/api/config", &body);
+    assert_eq!(code, 200, "{out}");
+    let st: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((st["handle"].as_str(), st["configured"].as_bool()), (Some("anna"), Some(true)));
+    assert!(shared.lock().unwrap().dirty);
+    let saved = std::fs::read_to_string(dir.join("kiss-red-presence").join("config.json")).unwrap();
+    assert!(saved.contains("\"handle\": \"anna\""));
+
+    assert!(!shared.lock().unwrap().quit);
+    assert_eq!(web::handle(&shared, "/api/quit", "{}").0, 200);
+    assert!(shared.lock().unwrap().quit);
+}
+
+#[test]
+#[cfg(unix)]
+fn ipc_handshake_and_set_activity_against_a_fake_discord() {
+    use std::os::unix::net::UnixListener;
+    let dir = std::env::temp_dir().join(format!("krs-ipc-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("XDG_RUNTIME_DIR", &dir);
+    let listener = UnixListener::bind(dir.join("discord-ipc-0")).unwrap();
+    let seen: Arc<Mutex<Vec<(u32, Value)>>> = Arc::new(Mutex::new(Vec::new()));
+    let seen2 = seen.clone();
+    std::thread::spawn(move || {
+        let (mut s, _) = listener.accept().unwrap();
+        let mut buf = Vec::new();
+        let mut tmp = [0u8; 1024];
+        loop {
+            let n = match s.read(&mut tmp) { Ok(0) | Err(_) => return, Ok(n) => n };
+            buf.extend_from_slice(&tmp[..n]);
+            while let Ok(Some((op, v))) = take_frame(&mut buf) {
+                if op == OP_HANDSHAKE {
+                    s.write_all(&encode_frame(OP_FRAME, &json!({"cmd": "DISPATCH", "evt": "READY", "data": {}}))).unwrap();
+                    s.write_all(&encode_frame(OP_PING, &json!({"n": 7}))).unwrap();
+                }
+                seen2.lock().unwrap().push((op, v));
+            }
+        }
+    });
+    let mut d = Discord::new("123456789012345678");
+    assert!(d.connect());
+    assert!(d.set_activity(Some(&json!({"type": 2, "details": "sweet"}))));
+    for _ in 0..40 {
+        if seen.lock().unwrap().len() >= 3 { break; }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let s = seen.lock().unwrap();
+    assert_eq!(s[0], (OP_HANDSHAKE, json!({"v": 1, "client_id": "123456789012345678"})));
+    assert!(s.iter().any(|(op, v)| *op == OP_PONG && v["n"] == 7), "ping is answered");
+    let act = s.iter().find(|(op, v)| *op == OP_FRAME && v["cmd"] == "SET_ACTIVITY").unwrap();
+    assert_eq!(act.1["args"]["activity"]["details"], "sweet");
+}
+
+#[test]
+fn mac_and_linux_player_lines() {
+    let t = parse_tab_line("Spotify\tSong\tArtist\tAlbum\t12,5\t200", true, 1.0).unwrap();
+    assert!(t.playing && t.title == "Song" && t.app == "Spotify" && (t.pos - 12.5).abs() < 1e-9 && t.dur == 200.0);
+    assert_eq!(parse_tab_line("", true, 1.0).unwrap().title, "");
+    let l = parse_tab_line("Paused\tvlc\tT\tA\tB\t5000000\t180000000", false, 1_000_000.0).unwrap();
+    assert!(!l.playing && l.pos == 5.0 && l.dur == 180.0);
+}
+
+#[test]
+fn app_link_and_auto_lookup_helpers() {
+    assert_eq!(parse_link("kiss-red://connect?user=Anna"), Some("anna".to_string()));
+    assert_eq!(parse_link("kiss-red://connect?user=../x"), None);
+    assert_eq!(parse_link("https://kiss.red/anna"), None);
+}
