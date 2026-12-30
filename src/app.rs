@@ -15,6 +15,8 @@ const ICON_RGBA: &[u8] = include_bytes!("../assets/icon-64.rgba");
 pub enum Ui {
     Open,
     Hide,
+    Size(f64),
+    HideMenu,
     Reply(u64, u16, String),
 }
 
@@ -35,34 +37,58 @@ pub fn new_loop() -> App {
     App { event_loop }
 }
 
-fn build_view(window: &Window, proxy: Proxy) -> Result<WebView, String> {
+fn build_view(window: &Window, proxy: Proxy, html: String) -> Result<WebView, String> {
     let ipc_proxy = proxy;
     let shared_for_ipc = SHARED.get().cloned().ok_or("no state")?;
     #[cfg(target_os = "windows")]
     let ctx: &'static mut wry::WebContext = {
-        let dir = std::env::var_os("LOCALAPPDATA")
-            .map(std::path::PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join("kiss-red-presence")
-            .join("webview");
-        let _ = std::fs::create_dir_all(&dir);
-        Box::leak(Box::new(wry::WebContext::new(Some(dir))))
+        static CTX: std::sync::atomic::AtomicPtr<wry::WebContext> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+        let mut p = CTX.load(std::sync::atomic::Ordering::SeqCst);
+        if p.is_null() {
+            let dir = std::env::var_os("LOCALAPPDATA")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir)
+                .join("kiss-red-presence")
+                .join("webview");
+            let _ = std::fs::create_dir_all(&dir);
+            p = Box::into_raw(Box::new(wry::WebContext::new(Some(dir))));
+            CTX.store(p, std::sync::atomic::Ordering::SeqCst);
+        }
+        unsafe { &mut *p }
     };
     #[cfg(target_os = "windows")]
     let builder = WebViewBuilder::new_with_web_context(ctx);
     #[cfg(not(target_os = "windows"))]
     let builder = WebViewBuilder::new();
     let builder = builder
-        .with_html(web::page_html())
+        .with_html(html)
         .with_background_color((15, 15, 22, 255))
         .with_ipc_handler(move |req| {
             let Ok(v) = serde_json::from_str::<Value>(req.body()) else { return };
             let id = v.get("id").and_then(Value::as_u64).unwrap_or(0);
             let path = v.get("path").and_then(Value::as_str).unwrap_or("");
             let body = v.get("body").and_then(Value::as_str).unwrap_or("");
-            if path == "/ui/hide" {
-                let _ = ipc_proxy.send_event(Ui::Hide);
-                return;
+            match path {
+                "/ui/hide" => {
+                    let _ = ipc_proxy.send_event(Ui::Hide);
+                    return;
+                }
+                "/ui/hide-menu" => {
+                    let _ = ipc_proxy.send_event(Ui::HideMenu);
+                    return;
+                }
+                "/ui/open" => {
+                    let _ = ipc_proxy.send_event(Ui::HideMenu);
+                    let _ = ipc_proxy.send_event(Ui::Open);
+                    return;
+                }
+                "/ui/size" => {
+                    if let Ok(h) = body.trim().parse::<f64>() {
+                        let _ = ipc_proxy.send_event(Ui::Size(h));
+                    }
+                    return;
+                }
+                _ => {}
             }
             let (code, text) = web::handle(&shared_for_ipc, path, body);
             let _ = ipc_proxy.send_event(Ui::Reply(id, code, text));
@@ -92,10 +118,12 @@ fn build_view(window: &Window, proxy: Proxy) -> Result<WebView, String> {
 
 static SHARED: std::sync::OnceLock<Arc<Mutex<Shared>>> = std::sync::OnceLock::new();
 
-const PANEL_W: f64 = 380.0;
-const PANEL_H: f64 = 600.0;
+const PANEL_W: f64 = 340.0;
+const PANEL_H: f64 = 480.0;
+const MENU_W: f64 = 214.0;
+const MENU_H: f64 = 96.0;
 
-fn place(window: &Window, target: &tao::event_loop::EventLoopWindowTarget<Ui>, icon: Option<(f64, f64, f64, f64)>) {
+fn place(window: &Window, target: &tao::event_loop::EventLoopWindowTarget<Ui>, icon: Option<(f64, f64, f64, f64)>, win_w: f64, win_h: f64, gap_px: f64) {
     let monitors: Vec<_> = target.available_monitors().collect();
     let primary = target.primary_monitor().or_else(|| monitors.first().cloned());
     let pick = icon
@@ -113,7 +141,7 @@ fn place(window: &Window, target: &tao::event_loop::EventLoopWindowTarget<Ui>, i
     let scale = m.scale_factor();
     let (mx, my) = (m.position().x as f64, m.position().y as f64);
     let (mw, mh) = (m.size().width as f64, m.size().height as f64);
-    let (pw, ph, gap) = (PANEL_W * scale, (PANEL_H * scale).min(mh - 24.0 * scale), 10.0 * scale);
+    let (pw, ph, gap) = (win_w * scale, (win_h * scale).min(mh - 24.0 * scale), gap_px * scale);
     let (x, y) = match icon {
         Some((ix, iy, iw, ih)) => {
             let (cx, cy) = (ix + iw / 2.0, iy + ih / 2.0);
@@ -164,6 +192,14 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
     let mut refocus_tries = 0u32;
     let selftest_start = Instant::now();
     let mut first = open_now;
+    let mut panel_h = PANEL_H;
+    let mut last_icon: Option<(f64, f64, f64, f64)> = None;
+    let mut menu_win: Option<(Window, WebView)> = None;
+    let mut menu_shown = false;
+    let mut menu_check_at: Option<Instant> = None;
+    let mut menu_opened_at: Option<Instant> = None;
+    let mut menu_tries = 0u32;
+    let mut menu_closed_at: Option<Instant> = None;
     let loop_proxy = app.event_loop.create_proxy();
 
     app.event_loop.run(move |event, target, flow| {
@@ -175,8 +211,12 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
         match event {
             Event::NewEvents(StartCause::Init) => {
                 let icon = Icon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
-                let mut b = TrayIconBuilder::new().with_menu(Box::new(menu.clone())).with_tooltip("kiss.red presence");
-                #[cfg(any(windows, target_os = "macos"))]
+                let mut b = TrayIconBuilder::new().with_tooltip("kiss.red presence");
+                #[cfg(not(windows))]
+                {
+                    b = b.with_menu(Box::new(menu.clone()));
+                }
+                #[cfg(target_os = "macos")]
                 {
                     b = b.with_menu_on_left_click(false);
                 }
@@ -208,12 +248,42 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
                     let _ = view.evaluate_script(&format!("window.__r({id},{code},{lit})"));
                 }
             }
-            Event::WindowEvent { event: WindowEvent::Focused(false), .. } => {
-                if shown && check_at.is_none() {
+            Event::UserEvent(Ui::Size(h)) => {
+                let h = h.max(220.0).min(760.0);
+                if (h - panel_h).abs() > 1.0 {
+                    panel_h = h;
+                    if let (true, Some((w, _))) = (shown, &win) {
+                        place(w, target, last_icon, PANEL_W, panel_h, 10.0);
+                    }
+                }
+            }
+            Event::UserEvent(Ui::HideMenu) => {
+                if let Some((w, _)) = &menu_win {
+                    w.set_visible(false);
+                }
+                if menu_shown {
+                    menu_closed_at = Some(Instant::now());
+                    crate::sys::log("menu closed");
+                }
+                menu_shown = false;
+                menu_check_at = None;
+            }
+            Event::WindowEvent { window_id, event: WindowEvent::Focused(false), .. } => {
+                if menu_win.as_ref().map(|(w, _)| w.id() == window_id).unwrap_or(false) {
+                    if menu_shown && menu_check_at.is_none() {
+                        menu_check_at = Some(Instant::now() + Duration::from_millis(160));
+                    }
+                } else if shown && check_at.is_none() {
                     check_at = Some(Instant::now() + Duration::from_millis(220));
                 }
             }
-            Event::WindowEvent { event: WindowEvent::Focused(true), .. } => check_at = None,
+            Event::WindowEvent { window_id, event: WindowEvent::Focused(true), .. } => {
+                if menu_win.as_ref().map(|(w, _)| w.id() == window_id).unwrap_or(false) {
+                    menu_check_at = None;
+                } else {
+                    check_at = None;
+                }
+            }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => {
                 want_hide = true;
                 why = "close request";
@@ -228,9 +298,20 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
                 shared.lock().unwrap().quit = true;
             }
         }
+        let mut want_menu: Option<(f64, f64, f64, f64)> = None;
         while let Ok(ev) = TrayIconEvent::receiver().try_recv() {
+            if let TrayIconEvent::Click { button: MouseButton::Right, button_state: MouseButtonState::Up, rect, .. } = &ev {
+                let boxed = (rect.position.x, rect.position.y, rect.size.width as f64, rect.size.height as f64);
+                let just_closed = menu_closed_at.map(|t| t.elapsed() < Duration::from_millis(350)).unwrap_or(false);
+                if menu_shown {
+                    want_hide_menu_now(&mut menu_win, &mut menu_shown, &mut menu_closed_at);
+                } else if !just_closed {
+                    want_menu = Some(boxed);
+                }
+            }
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = ev {
                 let boxed = Some((rect.position.x, rect.position.y, rect.size.width as f64, rect.size.height as f64));
+                last_icon = boxed;
                 let just_closed = lost_focus_at.map(|t| t.elapsed() < Duration::from_millis(350)).unwrap_or(false);
                 if shown {
                     want_hide = true;
@@ -260,6 +341,54 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
                 }
             }
         }
+        if let Some(t) = menu_check_at {
+            if Instant::now() >= t {
+                menu_check_at = None;
+                if let (true, Some((w, _))) = (menu_shown, &menu_win) {
+                    let age = menu_opened_at.map(|o| o.elapsed()).unwrap_or_default();
+                    if w.is_focused() {
+                    } else if age < Duration::from_millis(900) && menu_tries < 3 {
+                        menu_tries += 1;
+                        w.set_focus();
+                        menu_check_at = Some(Instant::now() + Duration::from_millis(200));
+                    } else {
+                        want_hide_menu_now(&mut menu_win, &mut menu_shown, &mut menu_closed_at);
+                        crate::sys::log("menu closed: clicked elsewhere");
+                    }
+                }
+            }
+        }
+        if let Some(at) = want_menu {
+            if shown {
+                if let Some((w, _)) = &win {
+                    w.set_visible(false);
+                }
+                shown = false;
+                check_at = None;
+                crate::sys::log("panel closed: right click");
+            }
+            last_icon = Some(at);
+            if menu_win.is_none() {
+                menu_win = make_window(target, "kiss.red menu").and_then(|w| build_view(&w, loop_proxy.clone(), web::menu_html()).ok().map(|v| (w, v)));
+                if menu_win.is_none() {
+                    crate::sys::log("menu window failed, opening the panel instead");
+                }
+            }
+            if let Some((w, v)) = &menu_win {
+                place(w, target, Some(at), MENU_W, MENU_H, 6.0);
+                w.set_visible(true);
+                w.set_focus();
+                menu_opened_at = Some(Instant::now());
+                menu_tries = 0;
+                menu_check_at = None;
+                menu_shown = true;
+                crate::sys::log("menu opened");
+                let _ = v.evaluate_script("document.body.classList.remove('in');requestAnimationFrame(()=>requestAnimationFrame(()=>document.body.classList.add('in')))");
+            } else {
+                want_open = Some(Some(at));
+                why = "right click";
+            }
+        }
         if want_hide {
             if let Some((w, _)) = &win {
                 w.set_visible(false);
@@ -272,34 +401,17 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
         }
         if let Some(at) = want_open {
             if win.is_none() {
-                let icon = WinIcon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
-                let builder = WindowBuilder::new()
-                    .with_title("kiss.red presence")
-                    .with_decorations(false)
-                    .with_resizable(false)
-                    .with_always_on_top(true)
-                    .with_visible(false)
-                    .with_window_icon(icon);
-                #[cfg(target_os = "windows")]
-                let builder = {
-                    use tao::platform::windows::WindowBuilderExtWindows;
-                    builder.with_skip_taskbar(true).with_undecorated_shadow(true)
-                };
-                #[cfg(target_os = "linux")]
-                let builder = {
-                    use tao::platform::unix::WindowBuilderExtUnix;
-                    builder.with_skip_taskbar(true)
-                };
-                match builder.build(target) {
-                    Ok(w) => match build_view(&w, loop_proxy.clone()) {
+                match make_window(target, "kiss.red presence") {
+                    Some(w) => match build_view(&w, loop_proxy.clone(), web::page_html()) {
                         Ok(v) => win = Some((w, v)),
                         Err(e) => crate::sys::alert(&format!("Could not open the panel: {e}. On Windows this needs the Microsoft Edge WebView2 Runtime (https://go.microsoft.com/fwlink/p/?LinkId=2124703).")),
                     },
-                    Err(e) => crate::sys::alert(&format!("Could not open a window: {e}")),
+                    None => {}
                 }
             }
             if let Some((w, v)) = &win {
-                place(w, target, at);
+                last_icon = at;
+                place(w, target, at, PANEL_W, panel_h, 10.0);
                 w.set_visible(true);
                 w.set_focus();
                 opened_at = Some(Instant::now());
@@ -321,4 +433,42 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
         }
         let _ = &tray;
     })
+}
+
+fn make_window(target: &tao::event_loop::EventLoopWindowTarget<Ui>, title: &str) -> Option<Window> {
+    let icon = WinIcon::from_rgba(ICON_RGBA.to_vec(), 64, 64).ok();
+    let builder = WindowBuilder::new()
+        .with_title(title)
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_always_on_top(true)
+        .with_visible(false)
+        .with_window_icon(icon);
+    #[cfg(target_os = "windows")]
+    let builder = {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        builder.with_skip_taskbar(true).with_undecorated_shadow(true)
+    };
+    #[cfg(target_os = "linux")]
+    let builder = {
+        use tao::platform::unix::WindowBuilderExtUnix;
+        builder.with_skip_taskbar(true)
+    };
+    match builder.build(target) {
+        Ok(w) => Some(w),
+        Err(e) => {
+            crate::sys::alert(&format!("Could not open a window: {e}"));
+            None
+        }
+    }
+}
+
+fn want_hide_menu_now(menu_win: &mut Option<(Window, WebView)>, shown: &mut bool, closed_at: &mut Option<Instant>) {
+    if let Some((w, _)) = menu_win {
+        w.set_visible(false);
+    }
+    if *shown {
+        *closed_at = Some(Instant::now());
+    }
+    *shown = false;
 }
