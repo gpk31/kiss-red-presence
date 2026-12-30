@@ -71,12 +71,17 @@ fn card_becomes_an_activity_with_the_note() {
         "large_url": "https://media.kiss.red/u/7/pc_large-0123456789abcdef.png", "small_url": "https://evil.example/x.png"})).unwrap();
     assert_eq!(c.kind, 3);
     assert_eq!(c.small, "");
-    let a = build_card_activity(&c, 1_800_000_000_000);
+    let a = build_card_activity(&c, 1_800_000_000_000, false);
     assert_eq!(a["details"], "kiss me");
     assert_eq!(a["state"], "kiss.red/anna · hello");
     assert_eq!(a["status_display_type"], 1);
     assert_eq!(a["assets"]["large_text"], "hello");
     assert!(a["assets"].get("small_image").is_none());
+    let n = build_card_activity(&c, 1_800_000_000_000, true);
+    assert_eq!((n["name"].as_str(), n["details"].as_str(), n["state"].as_str()), (Some("kiss.red/anna"), Some("kiss me"), Some("hello")));
+    assert_eq!(n["status_display_type"], 0);
+    let nobio = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": ""})).unwrap();
+    assert!(build_card_activity(&nobio, 1, true).get("state").is_none());
     assert_eq!(a["buttons"][0]["url"], "https://kiss.red/anna");
     assert!(parse_card(&json!({"handle": "../x", "title": "ok ok"})).is_none());
     assert!(parse_card(&json!({"handle": "anna", "title": "x"})).is_none());
@@ -145,6 +150,9 @@ fn ipc_handshake_and_set_activity_against_a_fake_discord() {
                     s.write_all(&encode_frame(OP_FRAME, &json!({"cmd": "DISPATCH", "evt": "READY", "data": {}}))).unwrap();
                     s.write_all(&encode_frame(OP_PING, &json!({"n": 7}))).unwrap();
                 }
+                if op == OP_FRAME && v["cmd"] == "SET_ACTIVITY" {
+                    s.write_all(&encode_frame(OP_FRAME, &json!({"cmd": "SET_ACTIVITY", "evt": null, "data": {"name": "kiss.red"}, "nonce": v["nonce"]}))).unwrap();
+                }
                 seen2.lock().unwrap().push((op, v));
             }
         }
@@ -156,6 +164,13 @@ fn ipc_handshake_and_set_activity_against_a_fake_discord() {
         if seen.lock().unwrap().len() >= 3 { break; }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    for _ in 0..40 {
+        d.pump();
+        if d.answered { break; }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    assert!(d.answered && !d.rejected);
+    assert_eq!(d.seen_name.as_deref(), Some("kiss.red"));
     let s = seen.lock().unwrap();
     assert_eq!(s[0], (OP_HANDSHAKE, json!({"v": 1, "client_id": "123456789012345678"})));
     assert!(s.iter().any(|(op, v)| *op == OP_PONG && v["n"] == 7), "ping is answered");

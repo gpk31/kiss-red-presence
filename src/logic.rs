@@ -209,10 +209,18 @@ pub fn parse_card(v: &Value) -> Option<Card> {
     Some(Card { handle: handle.to_string(), kind, title, bio: clip(&s("bio").split_whitespace().collect::<Vec<_>>().join(" "), 100), large: keep(s("large_url")), small: keep(s("small_url")) })
 }
 
-pub fn build_card_activity(c: &Card, started_ms: i64) -> Value {
+pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Value {
     let note = format!("kiss.red/{}", c.handle);
-    let state = if c.bio.is_empty() { note.clone() } else { format!("{note} · {}", clip(&c.bio, 128usize.saturating_sub(note.chars().count() + 3))) };
-    let mut a = json!({"type": c.kind, "details": at_least_2(&c.title), "state": state, "status_display_type": 1, "timestamps": {"start": started_ms}});
+    let mut a = if custom_name {
+        let mut a = json!({"type": c.kind, "name": note, "details": at_least_2(&c.title), "status_display_type": 0, "timestamps": {"start": started_ms}});
+        if !c.bio.is_empty() {
+            a["state"] = json!(at_least_2(&clip(&c.bio, 128)));
+        }
+        a
+    } else {
+        let state = if c.bio.is_empty() { note.clone() } else { format!("{note} · {}", clip(&c.bio, 128usize.saturating_sub(note.chars().count() + 3))) };
+        json!({"type": c.kind, "details": at_least_2(&c.title), "state": state, "status_display_type": 1, "timestamps": {"start": started_ms}})
+    };
     let mut assets = Map::new();
     if !c.large.is_empty() {
         assets.insert("large_image".into(), json!(c.large));
