@@ -209,11 +209,44 @@ pub fn parse_card(v: &Value) -> Option<Card> {
     Some(Card { handle: handle.to_string(), kind, title, bio: clip_lines(&clean_bio(s("bio")), 128), large: keep(s("large_url")), small: keep(s("small_url")) })
 }
 
+pub fn kind_num(name: &str) -> Option<u32> {
+    match name {
+        "listening" => Some(2),
+        "playing" => Some(0),
+        "watching" => Some(3),
+        "competing" => Some(5),
+        _ => None,
+    }
+}
+
+pub fn kind_name(n: u32) -> &'static str {
+    match n {
+        0 => "playing",
+        3 => "watching",
+        5 => "competing",
+        _ => "listening",
+    }
+}
+
+pub fn visit_label(handle: &str) -> String {
+    let full = format!("visit kiss.red/{handle}");
+    if full.chars().count() <= 32 { full } else { "visit my kiss.red".to_string() }
+}
+
 pub const DEFAULT_IMAGE: &str = "https://kiss.red/apple-touch-icon.png";
 
-pub fn build_card_activity(c: &Card, started_ms: i64) -> Value {
+pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Value {
     let note = format!("kiss.red/{}", c.handle);
-    let mut a = json!({"type": c.kind, "details": at_least_2(&c.title), "state": note, "status_display_type": 1, "timestamps": {"start": started_ms}});
+    let flat = clip(&c.bio.replace('\n', " "), 128);
+    let mut a = if custom_name {
+        let mut a = json!({"type": c.kind, "name": note, "details": at_least_2(&c.title), "status_display_type": 0, "timestamps": {"start": started_ms}});
+        if c.kind != 2 && !flat.is_empty() {
+            a["state"] = json!(at_least_2(&flat));
+        }
+        a
+    } else {
+        json!({"type": c.kind, "details": at_least_2(&c.title), "state": note, "status_display_type": 1, "timestamps": {"start": started_ms}})
+    };
     let mut assets = Map::new();
     assets.insert("large_image".into(), json!(if c.large.is_empty() { DEFAULT_IMAGE } else { c.large.as_str() }));
     if !c.bio.is_empty() {
@@ -226,7 +259,7 @@ pub fn build_card_activity(c: &Card, started_ms: i64) -> Value {
     if !assets.is_empty() {
         a["assets"] = Value::Object(assets);
     }
-    a["buttons"] = json!([{"label": "Open my kiss.red page", "url": format!("https://kiss.red/{}", c.handle)}]);
+    a["buttons"] = json!([{"label": visit_label(&c.handle), "url": format!("https://kiss.red/{}", c.handle)}]);
     a
 }
 

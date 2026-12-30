@@ -142,6 +142,8 @@ fn run(shared: Arc<Mutex<Shared>>) {
     let mut card_state = String::new();
     let mut card_at: Option<Instant> = None;
     let mut sent_key = String::new();
+    let mut name_mode = 0u8;
+    let mut awaiting_name: Option<String> = None;
     let mut sent_start = 0i64;
     let mut sent_at: Option<Instant> = None;
     let mut sent_clear = true;
@@ -196,7 +198,14 @@ fn run(shared: Arc<Mutex<Shared>>) {
             lookup_handle(&shared, &discord.user_id);
         }
 
-        let desired = pick(&cfg, &mode, &handle, &latest, &mut card, &mut card_state, &mut card_at, started_at);
+        if cfg.get("kind").is_none() {
+            if let Some(c) = card.as_ref() {
+                let mut s = shared.lock().unwrap();
+                s.cfg.insert("kind".into(), json!(kind_name(c.kind)));
+                let _ = sys::save_config(&s.cfg);
+            }
+        }
+        let desired = pick(&cfg, &mode, &handle, &latest, &mut card, &mut card_state, &mut card_at, started_at, name_mode != 2);
         {
             let mut s = shared.lock().unwrap();
             s.card = card_state.clone();
@@ -204,6 +213,20 @@ fn run(shared: Arc<Mutex<Shared>>) {
             s.showing = desired.as_ref().map(|d| d.label.clone()).unwrap_or_default();
         }
         if discord.ready() {
+            discord.pump();
+            if discord.answered {
+                if let Some(want) = awaiting_name.take() {
+                    if discord.rejected || discord.seen_name.as_deref() != Some(want.as_str()) {
+                        sys::log(&format!("Discord ignored the custom name (saw {:?}), putting the address on the second line", discord.seen_name));
+                        name_mode = 2;
+                        sent_key.clear();
+                    } else if name_mode == 0 {
+                        sys::log("Discord accepted the custom name");
+                        name_mode = 1;
+                    }
+                }
+                discord.answered = false;
+            }
             match desired {
                 None => {
                     if !sent_clear && sent_at.map(|t| t.elapsed() >= MIN_GAP).unwrap_or(true) {
@@ -217,6 +240,7 @@ fn run(shared: Arc<Mutex<Shared>>) {
                     let same = d.key == sent_key && (d.start - sent_start).abs() < DRIFT_MS;
                     let gap_ok = sent_at.map(|t| t.elapsed() >= MIN_GAP).unwrap_or(true);
                     if !same && gap_ok && discord.set_activity(Some(&d.activity)) {
+                        awaiting_name = d.activity.get("name").and_then(Value::as_str).map(|s| s.to_string());
                         sent_key = d.key;
                         sent_start = d.start;
                         sent_at = Some(Instant::now());
@@ -239,6 +263,7 @@ fn pick(
     card_state: &mut String,
     card_at: &mut Option<Instant>,
     started_at: i64,
+    custom_name: bool,
 ) -> Option<Desired> {
     let text = |k: &str| cfg.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let flag = |k: &str, d: bool| cfg.get(k).and_then(Value::as_bool).unwrap_or(d);
@@ -272,8 +297,12 @@ fn pick(
             }
         }
     }
-    let c = card.as_ref()?;
-    Some(Desired { key: format!("c|{c:?}"), start: started_at, label: format!("your card ({})", c.title), activity: build_card_activity(c, started_at) })
+    let mut c = card.as_ref()?.clone();
+    if let Some(k) = kind_num(&text("kind")) {
+        c.kind = k;
+    }
+    let c = &c;
+    Some(Desired { key: format!("c|{custom_name}|{c:?}"), start: started_at, label: format!("your card ({})", c.title), activity: build_card_activity(c, started_at, custom_name) })
 }
 
 fn fetch_card(handle: &str) -> Option<Option<Card>> {

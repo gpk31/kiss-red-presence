@@ -372,6 +372,7 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
                 menu_win = make_window(target, "kiss.red menu").and_then(|w| build_view(&w, loop_proxy.clone(), web::menu_html()).ok().map(|v| (w, v)));
                 if menu_win.is_none() {
                     crate::sys::log("menu window failed, opening the panel instead");
+                    shared.lock().unwrap().menu_failed = true;
                 }
             }
             if let Some((w, v)) = &menu_win {
