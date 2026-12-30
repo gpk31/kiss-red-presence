@@ -427,13 +427,13 @@ pub fn run(app: App, shared: Arc<Mutex<Shared>>, open_now: bool, selftest: bool)
                 }
                 shown = false;
             }
-            if t > Duration::from_secs(14) && !st_reopened {
+            if t > Duration::from_secs(45) && !st_reopened {
                 st_reopened = true;
                 crate::sys::log(&format!("selftest: panel released = {}", win.is_none()));
                 want_open = Some(None);
                 why = "selftest";
             }
-            if t > Duration::from_secs(17) {
+            if t > Duration::from_secs(48) {
                 let visible = shown && win.as_ref().map(|(w, _)| w.is_visible()).unwrap_or(false);
                 crate::sys::log(&format!("selftest: panel visible after reopen = {visible}"));
                 std::process::exit(if visible && st_first_ok { 0 } else { 1 });
