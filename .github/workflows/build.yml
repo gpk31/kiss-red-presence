@@ -62,13 +62,19 @@ jobs:
           New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/upd" | Out-Null
           Copy-Item target/release/kiss-red-presence.exe "$env:RUNNER_TEMP/upd/kiss-red-presence.exe"
           $exe = "$env:RUNNER_TEMP/upd/kiss-red-presence.exe"
-          $before = (& $exe --version)
+          function Run($arg) {
+            $out = "$env:RUNNER_TEMP/out.txt"
+            $p = Start-Process -FilePath $exe -ArgumentList $arg -RedirectStandardOutput $out -PassThru -WindowStyle Hidden
+            $p.WaitForExit(60000) | Out-Null
+            return ((Get-Content $out -Raw) -as [string]).Trim()
+          }
+          $before = Run "--version"
           Write-Host "before: $before"
           $m = (curl.exe -s https://kiss.red/get/presence/latest.json | ConvertFrom-Json).m | ConvertFrom-Json
           Write-Host "latest: $($m.version)"
-          & $exe --update-now
+          Write-Host (Run "--update-now")
           Start-Sleep -Seconds 6
-          $after = (& $exe --version)
+          $after = Run "--version"
           Write-Host "after: $after"
           Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
           Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force
