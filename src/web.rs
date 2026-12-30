@@ -143,12 +143,12 @@ main{transform:translateY(14px);opacity:0;transition:transform .26s cubic-bezier
 .lab{font-size:11px;font-weight:600;color:#8b8b9a;margin:0 0 5px;letter-spacing:.3px}.lab+*{margin-bottom:12px}
 .pre{display:flex;align-items:center;border:1px solid #2a2a38;border-radius:10px;background:#0b0b11;transition:border-color .15s,box-shadow .15s}.pre:focus-within{border-color:#cc97ab;box-shadow:0 0 0 3px rgba(204,151,171,.15)}.pre span{padding-left:11px;color:#6f6f80}
 input[type=text]{width:100%;padding:8px 10px;border:0;background:transparent;color:#fff;font:inherit;outline:0;user-select:text}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:11px;background:#0b0b11;border:1px solid #2a2a38}
-.seg button{padding:7px 0;border-radius:8px;background:transparent;color:#9a9aa8;font:600 12px system-ui;border:0;cursor:pointer;transition:background .15s,color .15s}.seg button.on{background:#cc97ab;color:#1a1016;box-shadow:0 4px 12px -4px rgba(204,151,171,.7)}.seg button:not(.on):hover{color:#fff}
-.kseg{grid-template-columns:repeat(4,1fr)}.kseg button{font-size:11px}#kindbox{margin-bottom:6px}.hint{font-size:11.5px;color:#7d7d8c;margin-top:6px;min-height:1.4em}
+.seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:11px;background:#0b0b11;border:1px solid #2a2a38}
+.seg button{position:relative;z-index:1;padding:7px 0;border-radius:8px;background:transparent;color:#9a9aa8;font:600 12px system-ui;border:0;cursor:pointer;transition:color .2s}.seg button.on{color:#1a1016}.pill{position:absolute;z-index:0;top:3px;bottom:3px;left:3px;width:calc((100% - 6px - 3px*(var(--n) - 1))/var(--n));border-radius:8px;background:#cc97ab;box-shadow:0 4px 12px -4px rgba(204,151,171,.7);transform:translateX(calc(var(--i)*(100% + 3px)));will-change:transform}.seg.ready .pill{transition:transform .26s cubic-bezier(.3,.9,.3,1)}.col{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .24s cubic-bezier(.3,.9,.3,1),opacity .2s}.col.open{grid-template-rows:1fr;opacity:1}.col>.ci{overflow:hidden;min-height:0}@media (prefers-reduced-motion:reduce){*{transition:none!important}}.seg button:not(.on):hover{color:#fff}
+.kseg{grid-template-columns:repeat(4,1fr)}.kseg button{font-size:11px}#kindbox .cp{padding-bottom:6px}.hint{font-size:11.5px;color:#7d7d8c;margin-top:6px;min-height:1.4em}
 .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12.5px;color:#d8d8e2;cursor:pointer}
 .sw{position:relative;width:34px;height:20px;border-radius:99px;background:#2a2a38;transition:background .18s;flex-shrink:0}.sw:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .18s}.tg input{display:none}.tg input:checked+.sw{background:#cc97ab}.tg input:checked+.sw:after{transform:translateX(14px);background:#1a1016}
-#mus{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}
+#mus .cp{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}
 .foot{display:flex;align-items:center;gap:12px;margin:12px 2px 0;font-size:11.5px;color:#6f6f80}.foot a{color:#a8a8b8;text-decoration:none}.foot a:hover{color:#cc97ab}.foot .v{margin-left:auto}
 button{font-family:inherit;cursor:pointer;border:0}
 </style></head><body><main id="m0">
@@ -158,14 +158,14 @@ button{font-family:inherit;cursor:pointer;border:0}
 <div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
 <div class="sec">
 <div class="lab">YOUR KISS.RED USERNAME</div><div class="pre"><span>kiss.red/</span><input type="text" id="h" maxlength="40" autocomplete="off" spellcheck="false"></div>
-<div class="lab">WHAT TO SHOW</div><div class="seg" id="seg"><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Both</button></div>
+<div class="lab">WHAT TO SHOW</div><div class="seg" id="seg" style="--n:3"><i class="pill"></i><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Both</button></div>
 <div class="hint" id="hint"></div>
-<div id="kindbox" hidden><div class="lab">CARD TYPE</div><div class="seg kseg" id="kseg"><button data-k="listening">Listening</button><button data-k="playing">Playing</button><button data-k="watching">Watching</button><button data-k="competing">Competing</button></div></div>
-<div id="mus" hidden>
+<div id="kindbox" class="col"><div class="ci"><div class="cp"><div class="lab">CARD TYPE</div><div class="seg kseg" id="kseg" style="--n:4"><i class="pill"></i><button data-k="listening">Listening</button><button data-k="playing">Playing</button><button data-k="watching">Watching</button><button data-k="competing">Competing</button></div></div></div></div>
+<div id="mus" class="col"><div class="ci"><div class="cp">
 <label class="tg"><span>Find cover art</span><input type="checkbox" id="c"><i class="sw"></i></label>
 <label class="tg"><span>Progress bar</span><input type="checkbox" id="p"><i class="sw"></i></label>
 <div class="lab" style="margin-top:8px">ONLY MUSIC FROM APPS CONTAINING</div><div class="pre"><input type="text" id="f" maxlength="40" placeholder="spotify (optional)"></div>
-</div>
+</div></div></div>
 <label class="tg" style="margin-top:6px"><span id="slab">Start when I sign in</span><input type="checkbox" id="s"><i class="sw"></i></label>
 <label class="tg" id="ulab" style="margin-top:6px"><span>Update by itself</span><input type="checkbox" id="u"><i class="sw"></i></label>
 <div class="d" id="upd" style="margin-top:6px;color:#f0b36a" hidden></div>
@@ -211,15 +211,18 @@ function render(s){
  if(!filled){filled=true;mode=s.mode;kind=s.kind||"listening";$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("f").value=s.appFilter;
   if(s.packaged){$("ulab").style.display="none";$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}
  else if(s.handle&&s.handle!==$("h").value&&document.activeElement!==$("h")){$("h").value=s.handle}
- for(const b of $("seg").children)b.classList.toggle("on",b.dataset.m===mode);
- $("mus").hidden=mode==="card";
- $("kindbox").hidden=mode==="music";for(const b of $("kseg").children)b.classList.toggle("on",b.dataset.k===kind);
+ for(const b of $("seg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.m===mode);
+ $("mus").classList.toggle("open",mode!=="card");
+ $("kindbox").classList.toggle("open",mode!=="music");for(const b of $("kseg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.k===kind);slide();
  $("ql").hidden=!s.menu_failed;$("upd").hidden=!s.update;$("upd").textContent=s.update||"";
  $("hint").textContent=HINT[mode]+($("hint").dataset.pk?" To start with Windows, turn this app on in Windows Settings > Apps > Startup.":"");
  fit()}
-function fit(){const h=document.body.offsetHeight+2;if(h!==fit.h){fit.h=h;window.ipc.postMessage(JSON.stringify({id:0,path:'/ui/size',body:String(h)}))}}
-for(const b of $("kseg").children)b.onclick=()=>{kind=b.dataset.k;render(S);queue()};
-for(const b of $("seg").children)b.onclick=()=>{mode=b.dataset.m;render(Object.assign({},S,{mode}));queue()};
+function slide(){for(const s of [$("seg"),$("kseg")]){const bs=[...s.querySelectorAll("button")];s.style.setProperty("--i",Math.max(0,bs.findIndex(b=>b.classList.contains("on"))));if(!s.classList.contains("ready"))requestAnimationFrame(()=>requestAnimationFrame(()=>s.classList.add("ready")))}}
+function send(h){fit.h=h;window.ipc.postMessage(JSON.stringify({id:0,path:'/ui/size',body:String(h)}))}
+function fit(){let h=document.body.offsetHeight+2;for(const c of document.querySelectorAll(".col")){h+=(c.classList.contains("open")?c.firstElementChild.scrollHeight:0)-c.offsetHeight}
+ h=Math.round(h);if(h===fit.t)return;fit.t=h;clearTimeout(fit.d);if(!fit.h||h>fit.h)send(h);else fit.d=setTimeout(()=>send(h),260)}
+for(const b of $("kseg").querySelectorAll("button"))b.onclick=()=>{kind=b.dataset.k;render(S);queue()};
+for(const b of $("seg").querySelectorAll("button"))b.onclick=()=>{mode=b.dataset.m;render(Object.assign({},S,{mode}));queue()};
 for(const i of ["h","f"])$(i).addEventListener("input",queue);
 for(const i of ["c","p","s","u"])$(i).addEventListener("change",queue);
 $("auto").onclick=async()=>{render(await (await fetch("/api/autofind",{method:"POST",body:"{}"})).json())};
