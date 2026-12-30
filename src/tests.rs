@@ -41,14 +41,14 @@ fn media_lines() {
 #[test]
 fn music_activity_is_a_listening_card() {
     let t = Track { playing: true, app: "a".into(), title: "sweet".into(), artist: "kitty".into(), album: "Album".into(), pos: 31.0, dur: 120.0 };
-    let a = build_music_activity(&t, Some("https://is1-ssl.mzstatic.com/x/512x512bb.jpg"), false, 1_800_000_000_000);
+    let a = build_music_activity(&t, Some("https://is1-ssl.mzstatic.com/x/512x512bb.jpg"), false, 1_800_000_000_000, "");
     assert_eq!(a["type"], 2);
     assert_eq!(a["details"], "sweet");
     assert_eq!(a["state"], "kitty");
     assert_eq!(a["timestamps"]["start"], 1_800_000_000_000i64 - 31_000);
     assert!(a["timestamps"].get("end").is_none());
     assert_eq!(a["assets"]["large_text"], "Album");
-    let b = build_music_activity(&Track { title: "a".into(), dur: 100.0, ..Default::default() }, None, true, 1_000_000);
+    let b = build_music_activity(&Track { title: "a".into(), dur: 100.0, ..Default::default() }, None, true, 1_000_000, "anna");
     assert_eq!(b["timestamps"]["end"], 1_100_000);
     assert!(b["details"].as_str().unwrap().chars().count() >= 2);
     assert!(b.get("assets").is_none());
@@ -266,6 +266,15 @@ fn schedule_windows() {
     assert!(!crate::logic::in_sched((1320, 360), 720));
     assert!(crate::logic::in_sched((480, 1020), 480));
     assert!(!crate::logic::in_sched((480, 1020), 1020));
+}
+
+#[test]
+fn song_card_carries_the_name_and_button(){
+    let t = Track { title: "song".into(), artist: "x".into(), ..Default::default() };
+    let a = build_music_activity(&t, None, false, 1_000_000, "anna");
+    assert_eq!(a["name"], "kiss.red/anna");
+    assert_eq!(a["buttons"][0]["url"], "https://kiss.red/anna");
+    assert!(build_music_activity(&t, None, false, 1_000_000, "")["name"].is_null());
 }
 
 #[test]

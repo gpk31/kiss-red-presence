@@ -415,7 +415,7 @@ fn pick(
             if t.playing && !t.title.is_empty() && (filter.is_empty() || t.app.to_lowercase().contains(&filter)) {
                 let label = if t.artist.is_empty() { t.title.clone() } else { format!("{} - {}", t.artist, t.title) };
                 let cover = if flag("cover", true) { find_cover(&t.title, &t.artist) } else { None };
-                let activity = build_music_activity(&t, cover.as_deref(), flag("progressBar", false), now_ms());
+                let activity = build_music_activity(&t, cover.as_deref(), flag("progressBar", false), now_ms(), handle);
                 return Some(Desired { key: format!("m|{}|{}|{}", t.app, t.title, t.artist), start: now_ms() - (t.pos * 1000.0) as i64, label, activity });
             }
         }

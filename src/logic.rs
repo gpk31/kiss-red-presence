@@ -147,7 +147,7 @@ fn resize_art(url: &str) -> String {
     url.to_string()
 }
 
-pub fn build_music_activity(t: &Track, cover: Option<&str>, progress_bar: bool, now_ms: i64) -> Value {
+pub fn build_music_activity(t: &Track, cover: Option<&str>, progress_bar: bool, now_ms: i64, handle: &str) -> Value {
     let start = now_ms - (t.pos * 1000.0) as i64;
     let mut ts = json!({"start": start});
     if progress_bar && t.dur > 0.0 {
@@ -156,6 +156,10 @@ pub fn build_music_activity(t: &Track, cover: Option<&str>, progress_bar: bool, 
     let mut a = json!({"type": 2, "details": at_least_2(&clip(&t.title, 128)), "timestamps": ts});
     if !t.artist.is_empty() {
         a["state"] = json!(at_least_2(&clip(&t.artist, 128)));
+    }
+    if is_handle(handle) {
+        a["name"] = json!(format!("kiss.red/{handle}"));
+        a["buttons"] = json!([{"label": visit_label(handle), "url": format!("https://kiss.red/{handle}")}]);
     }
     if let Some(c) = cover {
         a["assets"] = json!({"large_image": c});
