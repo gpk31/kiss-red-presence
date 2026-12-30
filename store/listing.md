@@ -7,7 +7,7 @@ kiss.red Discord presence
 Show your kiss.red card or your music in Discord. Tiny, quiet, starts with Windows.
 
 ## Description
-kiss.red Discord presence puts your kiss.red card inside Discord. Design it once on kiss.red (photo, icon, title, bio, even several cards), press Connect in the app, confirm on kiss.red, and the card appears on your Discord profile as a rich presence.
+kiss.red Discord presence puts your kiss.red card inside Discord. Press Connect in the app, confirm on kiss.red, then design your card right in the app (photo, icon, title, bio, even several cards). It appears on your Discord profile as a rich presence.
 
 - Your card: the photo, title and bio you set in kiss.red Studio, with your kiss.red link. Up to five cards, timed cards, themes, a couple card and a together counter.
 - Your music: show the song, artist and cover art that is playing on your PC, with an optional progress bar, or the song together with your card.
@@ -40,7 +40,7 @@ https://github.com/gpk31/kiss-red-presence
 No user-generated content inside the app, no purchases, no ads. The card text shown comes from the user's own kiss.red account.
 
 ## Screenshots (1366x768, in store/screenshots)
-card.png, music.png, setup.png. These are renders of the app's panel with sample data.
+card.png, extras.png, music.png. These are renders of the app's panel with sample data.
 
 ## Notes for certification ("Notes for certification" box)
 Open-source tray app (https://github.com/gpk31/kiss-red-presence). To test: open the app, choose Music in the panel, play a song in any media player, and Discord desktop (running) shows it. The kiss.red card needs a free kiss.red account: press Connect, confirm on kiss.red. A test account can be provided on request. The app itself has no login form and never handles a Discord login.
