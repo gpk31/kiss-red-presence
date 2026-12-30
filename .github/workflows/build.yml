@@ -80,7 +80,11 @@ jobs:
           Write-Host "after: $after"
           Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
           Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force
-          if ($after -ne "kiss-red-presence $($m.version)") { throw "update did not happen" }
+          if ($after -ne "kiss-red-presence $($m.version)") {
+            $lg = (Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 12) -join " | "
+            Write-Host "::error::update failed: before=$before latest=$($m.version) after=$after log=$lg"
+            exit 1
+          }
   panel:
     permissions:
       contents: write
@@ -104,8 +108,18 @@ jobs:
           Start-Sleep -Seconds 8
           $closed = @(Get-Process msedgewebview2 -ErrorAction SilentlyContinue).Count
           "webview processes open=$open closed=$closed"
-          if ($open -lt 1 -or $closed -ne 0) { Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force; throw "webview processes were not released" }
+          if ($open -lt 1 -or $closed -ne 0) {
+            $lg = (Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 12) -join " | "
+            Write-Host "::error::webview open=$open closed=$closed log=$lg"
+            Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force
+            exit 1
+          }
           $p.WaitForExit()
+          if ($p.ExitCode -ne 0) {
+            $lg = (Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 12) -join " | "
+            Write-Host "::error::selftest exit=$($p.ExitCode) log=$lg"
+            exit 1
+          }
           Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
           exit $p.ExitCode
       - name: Attach the picture to the release page
