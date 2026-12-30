@@ -5,7 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,6 +15,8 @@ jobs:
       - run: cargo test --locked
       - run: cargo check --locked --target x86_64-pc-windows-msvc || (rustup target add x86_64-pc-windows-msvc && cargo check --locked --target x86_64-pc-windows-msvc)
   exe:
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main'
     needs: test
     runs-on: windows-latest
@@ -80,6 +82,8 @@ jobs:
           Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force
           if ($after -ne "kiss-red-presence $($m.version)") { throw "update did not happen" }
   panel:
+    permissions:
+      contents: write
     needs: test
     runs-on: windows-latest
     steps:
@@ -160,6 +164,8 @@ jobs:
           name: linux
           path: kiss-red-presence-linux-x86_64.tar.gz
   publish-unix:
+    permissions:
+      contents: write
     if: github.ref == 'refs/heads/main'
     needs: [exe, mac, linux, msix]
     runs-on: ubuntu-latest

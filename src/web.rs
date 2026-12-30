@@ -193,7 +193,7 @@ button{font-family:inherit;cursor:pointer;border:0}
 <div class="hero" id="hero"></div>
 <div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
 <div class="sec" style="margin-bottom:10px">
-<div class="lab">YOUR KISS.RED ACCOUNT</div><div class="pre acct"><span>kiss.red/</span><span id="hn" class="hn"></span><em id="vf"></em><button id="conn" class="mini">Connect</button><button id="disc" class="mini ghost">Disconnect</button></div><div class="hint" id="lk" hidden></div><div class="pre acct" id="lc" hidden><span>Code</span><span id="lcv" class="hn"></span><button id="lcp" class="mini ghost">Copy link</button></div></div>
+<div class="lab">YOUR KISS.RED ACCOUNT</div><div class="pre acct"><span>kiss.red/</span><span id="hn" class="hn"></span><em id="vf"></em><button id="conn" class="mini">Connect</button><button id="disc" class="mini ghost">Disconnect</button></div><div class="hint" id="lk" hidden></div><div class="pre acct" id="lc" hidden><span>Code</span><span id="lcv" class="hn"></span><button id="lcp" class="mini ghost">Open kiss.red</button></div></div>
 <div class="seg tseg" id="tseg" style="--n:3"><i class="pill"></i><button data-t="card">Card</button><button data-t="extras">Extras</button><button data-t="set">Settings</button></div>
 <div class="sec tab" id="t-card" hidden></div>
 <div class="sec tab" id="t-extras" hidden></div>
@@ -256,9 +256,9 @@ function render(s){
  hero(s);
  if(!!s.verified!==ED.v&&tab!==""){ED.v=!!s.verified;ED.card=null;if(tab!=="set")edLoad()}
  $("hn").textContent=s.handle||"not connected";$("vf").textContent=s.handle?(s.verified?"connected":"not confirmed"):"";$("vf").className=s.verified?"ok":"";
- $("lcp").onclick=()=>{const u=$("lcp").dataset.u;if(!u)return;const done=()=>{$("lcp").textContent="Copied";setTimeout(()=>{$("lcp").textContent="Copy link"},1500)};if(navigator.clipboard)navigator.clipboard.writeText(u).then(done,()=>{});else done()};
+ $("lcp").onclick=()=>{location.href="https://kiss.red/studio?connect=1"};
  $("conn").style.display=s.verified||s.linkcode?"none":"";$("disc").style.display=s.handle||s.verified?"":"none";
- const lcv=s.linkcode||"";$("lc").hidden=!lcv;$("lcv").textContent=lcv?(lcv.slice(0,4)+"-"+lcv.slice(4)).toUpperCase():"";$("lcp").dataset.u=lcv?"https://kiss.red/studio?link="+lcv:"";
+ const lcv=s.linkcode||"";$("lc").hidden=!lcv;$("lcv").textContent=lcv?(lcv.slice(0,4)+"-"+lcv.slice(4)).toUpperCase():"";
  const lk=s.link||(s.handle&&!s.verified?"Press Connect and confirm on kiss.red. Your card keeps working meanwhile, but the 30-day badge needs this.":"");$("lk").hidden=!lk;$("lk").textContent=lk;
  if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("g").checked=s.gameMode;$("glab").style.display=s.windows?"flex":"none";$("f").value=s.appFilter;
   if(s.packaged){$("ulab").style.display="none";$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}

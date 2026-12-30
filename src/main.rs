@@ -145,11 +145,11 @@ fn link_flow(shared: &Arc<Mutex<Shared>>) {
         set_link(shared, "Could not reach kiss.red. Check your internet and press Connect again.");
         return;
     };
-    sys::open_url(&format!("https://kiss.red/studio?link={code}"));
+    sys::open_url("https://kiss.red/studio?connect=1");
     {
         let mut s = shared.lock().unwrap();
         s.linkcode = code[..8].to_string();
-        s.link = "Confirm on the kiss.red page that just opened. If that browser is not signed in, copy the link or type the code in kiss.red Studio, Discord tab, in any browser where you are signed in.".to_string();
+        s.link = "Type the code shown here in kiss.red Studio, Discord tab, in any browser where you are signed in.".to_string();
     }
     let body = format!("{{\"code\":\"{code}\"}}");
     for _ in 0..200 {

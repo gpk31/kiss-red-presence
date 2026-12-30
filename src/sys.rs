@@ -28,6 +28,50 @@ pub fn config_path() -> PathBuf {
     base.join("kiss-red-presence").join("config.json")
 }
 
+#[cfg(windows)]
+fn system32(name: &str) -> PathBuf {
+    let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+    root.join("System32").join(name)
+}
+
+fn curl_path() -> PathBuf {
+    #[cfg(windows)]
+    {
+        system32("curl.exe")
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from("curl")
+    }
+}
+
+fn cq(v: &str) -> String {
+    let mut o = String::from("\"");
+    for c in v.chars() {
+        match c {
+            '\\' => o.push_str("\\\\"),
+            '"' => o.push_str("\\\""),
+            '\n' => o.push_str("\\n"),
+            '\r' => o.push_str("\\r"),
+            '\t' => o.push_str("\\t"),
+            _ => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+fn curl_cfg(bearer: Option<&str>, body: Option<&str>) -> String {
+    let mut c = String::new();
+    if let Some(t) = bearer {
+        c.push_str(&format!("header = {}\n", cq(&format!("Authorization: Bearer {t}"))));
+    }
+    if let Some(b) = body {
+        c.push_str(&format!("header = \"Content-Type: application/json\"\ndata = {}\n", cq(b)));
+    }
+    c
+}
+
 pub fn load_config() -> Map<String, Value> {
     std::fs::read_to_string(config_path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default()
 }
@@ -36,8 +80,26 @@ pub fn save_config(cfg: &Map<String, Value>) -> std::io::Result<()> {
     let p = config_path();
     if let Some(dir) = p.parent() {
         std::fs::create_dir_all(dir)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+        }
     }
-    std::fs::write(p, serde_json::to_string_pretty(&Value::Object(cfg.clone())).unwrap_or_default())
+    let text = serde_json::to_string_pretty(&Value::Object(cfg.clone())).unwrap_or_default();
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let tmp = p.with_extension("tmp");
+        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp)?;
+        f.write_all(text.as_bytes())?;
+        drop(f);
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        return std::fs::rename(tmp, p);
+    }
+    #[cfg(not(unix))]
+    std::fs::write(p, text)
 }
 
 
@@ -45,7 +107,7 @@ pub fn http_download(url: &str, path: &std::path::Path, max: u64) -> bool {
     if !url.starts_with("https://kiss.red/") {
         return false;
     }
-    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    let mut cmd = Command::new(curl_path());
     cmd.args(["-s", "-f", "-m", "120", "--proto", "=https", "--max-filesize", &max.to_string(), "-A", "kiss-red-presence", "-o"]).arg(path).args(["--", url]).stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
     hide(&mut cmd).status().map(|s| s.success()).unwrap_or(false)
 }
@@ -71,17 +133,11 @@ pub fn http_post(url: &str, bearer: Option<&str>, body: &str, timeout_secs: u32)
     if !url.starts_with("https://kiss.red/") && !url.starts_with("https://api.kiss.red/") {
         return None;
     }
-    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-X", "POST", "-H", "Content-Type: application/json"]);
-    if bearer.is_some() {
-        cmd.args(["-H", "@-"]);
-    }
-    cmd.args(["-d", body, "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
+    let mut cmd = Command::new(curl_path());
+    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-X", "POST", "-K", "-", "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
     let mut child = hide(&mut cmd).spawn().ok()?;
     if let Some(mut stdin) = child.stdin.take() {
-        if let Some(t) = bearer {
-            let _ = stdin.write_all(format!("Authorization: Bearer {t}\n").as_bytes());
-        }
+        let _ = stdin.write_all(curl_cfg(bearer, Some(body)).as_bytes());
     }
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -98,15 +154,12 @@ pub fn http_call(method: &str, url: &str, bearer: &str, body: Option<&str>, time
     if !url.starts_with("https://api.kiss.red/v1/studio/") || !matches!(method, "GET" | "PUT" | "POST" | "DELETE") {
         return None;
     }
-    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-X", method, "-H", "@-"]);
-    if let Some(b) = body {
-        cmd.args(["-H", "Content-Type: application/json", "-d", b]);
-    }
+    let mut cmd = Command::new(curl_path());
+    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-X", method, "-K", "-"]);
     cmd.args(["--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
     let mut child = hide(&mut cmd).spawn().ok()?;
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(format!("Authorization: Bearer {bearer}\n").as_bytes());
+        let _ = stdin.write_all(curl_cfg(Some(bearer), body).as_bytes());
     }
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -123,8 +176,8 @@ pub fn http_upload(url: &str, bearer: &str, fields: &[(&str, &str)], file: &std:
     if !url.starts_with("https://api.kiss.red/v1/studio/") {
         return None;
     }
-    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    cmd.args(["-s", "-m", "60", "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-H", "@-"]);
+    let mut cmd = Command::new(curl_path());
+    cmd.args(["-s", "-m", "60", "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-K", "-"]);
     for (k, v) in fields {
         cmd.arg("--form-string").arg(format!("{k}={v}"));
     }
@@ -132,7 +185,7 @@ pub fn http_upload(url: &str, bearer: &str, fields: &[(&str, &str)], file: &std:
     cmd.args(["--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
     let mut child = hide(&mut cmd).spawn().ok()?;
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(format!("Authorization: Bearer {bearer}\n").as_bytes());
+        let _ = stdin.write_all(curl_cfg(Some(bearer), None).as_bytes());
     }
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -149,11 +202,11 @@ pub fn http_get_auth(url: &str, bearer: &str, timeout_secs: u32) -> Option<(u16,
     if !url.starts_with("https://api.kiss.red/") {
         return None;
     }
-    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-H", "@-", "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
+    let mut cmd = Command::new(curl_path());
+    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-K", "-", "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
     let mut child = hide(&mut cmd).spawn().ok()?;
     if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(format!("Authorization: Bearer {bearer}\n").as_bytes());
+        let _ = stdin.write_all(curl_cfg(Some(bearer), None).as_bytes());
     }
     let out = child.wait_with_output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -175,7 +228,7 @@ pub fn http_get(url: &str, timeout_secs: u32) -> Option<(u16, String)> {
     if !url.starts_with("https://") {
         return None;
     }
-    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    let mut cmd = Command::new(curl_path());
     cmd.args(["-s", "-m", &timeout_secs.to_string(), "-A", "kiss-red-presence", "-w", "\n%{http_code}", "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null());
     let out = hide(&mut cmd).output().ok()?;
     let text = String::from_utf8_lossy(&out.stdout).to_string();
@@ -243,7 +296,7 @@ fn encode_ps(s: &str) -> String {
 pub fn start_media_watcher(latest: Arc<Mutex<Option<Track>>>) {
     #[cfg(windows)]
     thread::spawn(move || loop {
-        let mut cmd = Command::new("powershell.exe");
+        let mut cmd = Command::new(system32("WindowsPowerShell\\v1.0\\powershell.exe"));
         cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-EncodedCommand", &encode_ps(PS_SCRIPT)]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::null());
         if let Ok(mut child) = hide(&mut cmd).spawn() {
             if let Some(out) = child.stdout.take() {
@@ -426,9 +479,12 @@ pub fn set_autostart(_enable: bool) -> bool {
 }
 
 pub fn open_url(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://")) || url.chars().any(|c| c.is_control()) {
+        return;
+    }
     #[cfg(windows)]
     {
-        let mut cmd = Command::new("rundll32.exe");
+        let mut cmd = Command::new(system32("rundll32.exe"));
         cmd.args(["url.dll,FileProtocolHandler", url]);
         let _ = hide(&mut cmd).spawn();
     }
