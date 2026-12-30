@@ -75,7 +75,7 @@ fn card_becomes_an_activity_with_the_note() {
     assert_eq!(a["details"], "kiss me");
     assert_eq!(a["state"], "kiss.red/anna · hello");
     assert_eq!(a["status_display_type"], 1);
-    assert_eq!(a["assets"]["large_text"], "kiss me");
+    assert_eq!(a["assets"]["large_text"], "hello");
     assert!(a["assets"].get("small_image").is_none());
     assert_eq!(a["buttons"][0]["url"], "https://kiss.red/anna");
     assert!(parse_card(&json!({"handle": "../x", "title": "ok ok"})).is_none());

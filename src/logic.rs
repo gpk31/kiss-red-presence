@@ -206,7 +206,7 @@ pub fn parse_card(v: &Value) -> Option<Card> {
         _ => 2,
     };
     let keep = |u: &str| if is_media_url(u) { u.to_string() } else { String::new() };
-    Some(Card { handle: handle.to_string(), kind, title, bio: clip(s("bio"), 100), large: keep(s("large_url")), small: keep(s("small_url")) })
+    Some(Card { handle: handle.to_string(), kind, title, bio: clip(&s("bio").split_whitespace().collect::<Vec<_>>().join(" "), 100), large: keep(s("large_url")), small: keep(s("small_url")) })
 }
 
 pub fn build_card_activity(c: &Card, started_ms: i64) -> Value {
@@ -216,7 +216,7 @@ pub fn build_card_activity(c: &Card, started_ms: i64) -> Value {
     let mut assets = Map::new();
     if !c.large.is_empty() {
         assets.insert("large_image".into(), json!(c.large));
-        assets.insert("large_text".into(), json!(at_least_2(&c.title)));
+        assets.insert("large_text".into(), json!(at_least_2(&clip(if c.bio.is_empty() { &c.title } else { &c.bio }, 128))));
     }
     if !c.small.is_empty() {
         assets.insert("small_image".into(), json!(c.small));
