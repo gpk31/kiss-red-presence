@@ -240,6 +240,9 @@ fn run(shared: Arc<Mutex<Shared>>) {
                     let same = d.key == sent_key && (d.start - sent_start).abs() < DRIFT_MS;
                     let gap_ok = sent_at.map(|t| t.elapsed() >= MIN_GAP).unwrap_or(true);
                     if !same && gap_ok && discord.set_activity(Some(&d.activity)) {
+                        if d.key.starts_with("c|") {
+                            sys::log(&format!("card sent: {}", d.activity));
+                        }
                         awaiting_name = d.activity.get("name").and_then(Value::as_str).map(|s| s.to_string());
                         sent_key = d.key;
                         sent_start = d.start;

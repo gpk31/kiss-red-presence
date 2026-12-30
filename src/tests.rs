@@ -83,7 +83,14 @@ fn card_becomes_an_activity_with_the_note() {
     let n = build_card_activity(&c, 1_800_000_000_000, true);
     assert_eq!((n["name"].as_str(), n["details"].as_str(), n["state"].as_str(), n["status_display_type"].as_i64()), (Some("kiss.red/anna"), Some("kiss me"), Some("hello"), Some(0)));
     let l = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "hello"})).unwrap();
-    assert!(build_card_activity(&l, 1, true).get("state").is_none(), "listening shows the bio from the photo text");
+    let la = build_card_activity(&l, 1, true);
+    assert_eq!(la["state"], "hello");
+    assert!(la["assets"].get("large_text").is_none(), "one line fits in the state");
+    let two = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "line one\nline two\nline three"})).unwrap();
+    let ta = build_card_activity(&two, 1, true);
+    assert_eq!((ta["state"].as_str(), ta["assets"]["large_text"].as_str()), (Some("line one"), Some("line two\nline three")));
+    let wa = build_card_activity(&parse_card(&json!({"handle": "anna", "kind": "watching", "title": "x1", "bio": "line one\nline two"})).unwrap(), 1, true);
+    assert_eq!((wa["state"].as_str(), wa["assets"]["large_text"].as_str()), (Some("line one"), Some("line one\nline two")));
     let art = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "\n  /|\\\r\n (o.o)\t\n  \n"})).unwrap();
     assert_eq!(art.bio, "  /|\\\n (o.o)");
     assert_eq!(build_card_activity(&art, 1, false)["assets"]["large_text"], "  /|\\\n (o.o)");

@@ -240,17 +240,24 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
     let flat = clip(&c.bio.replace('\n', " "), 128);
     let mut a = if custom_name {
         let mut a = json!({"type": c.kind, "name": note, "details": at_least_2(&c.title), "status_display_type": 0, "timestamps": {"start": started_ms}});
-        if c.kind != 2 && !flat.is_empty() {
-            a["state"] = json!(at_least_2(&flat));
+        let mut lines = c.bio.split('\n');
+        let first = clip(lines.next().unwrap_or(""), 128);
+        if !first.is_empty() {
+            a["state"] = json!(at_least_2(&first));
         }
+        let _ = &flat;
         a
     } else {
         json!({"type": c.kind, "details": at_least_2(&c.title), "state": note, "status_display_type": 1, "timestamps": {"start": started_ms}})
     };
     let mut assets = Map::new();
     assets.insert("large_image".into(), json!(if c.large.is_empty() { DEFAULT_IMAGE } else { c.large.as_str() }));
-    if !c.bio.is_empty() {
-        assets.insert("large_text".into(), json!(at_least_2(&clip_lines(&c.bio, 128))));
+    let mut big = c.bio.clone();
+    if custom_name && c.kind == 2 {
+        big = c.bio.split_once('\n').map(|(_, rest)| rest.to_string()).unwrap_or_default();
+    }
+    if !big.trim().is_empty() {
+        assets.insert("large_text".into(), json!(at_least_2(&clip_lines(&big, 128))));
     }
     if !c.small.is_empty() {
         assets.insert("small_image".into(), json!(c.small));
