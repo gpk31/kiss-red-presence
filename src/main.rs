@@ -152,6 +152,8 @@ fn run(shared: Arc<Mutex<Shared>>) {
     };
     let mut discord = ipc::Discord::new(&client_id);
     let mut card: Option<Card> = None;
+    let mut cards: Vec<Card> = Vec::new();
+    let mut rot: (usize, Instant) = (0, Instant::now());
     let mut card_state = String::new();
     let mut card_at: Option<Instant> = None;
     let mut sent_key = String::new();
@@ -218,11 +220,13 @@ fn run(shared: Arc<Mutex<Shared>>) {
                 let _ = sys::save_config(&s.cfg);
             }
         }
-        let desired = pick(&cfg, &mode, &handle, &latest, &mut card, &mut card_state, &mut card_at, started_at, name_mode != 2);
+        let desired = pick(&cfg, &mode, &handle, &latest, &mut cards, &mut card, &mut rot, &mut card_state, &mut card_at, started_at, name_mode != 2);
         {
             let mut s = shared.lock().unwrap();
             s.card = card_state.clone();
             s.card_info = card.as_ref().map(|c| json!({"title": c.title, "bio": c.bio, "large": c.large, "small": c.small, "kind": c.kind})).unwrap_or(Value::Null);
+            s.cards_info = Value::Array(cards.iter().map(|c| json!({"slot": c.slot, "name": if c.name.is_empty() { format!("Card {}", c.slot + 1) } else { c.name.clone() }, "title": c.title})).collect());
+            s.active_slot = card.as_ref().map(|c| c.slot).unwrap_or(0);
             s.showing = desired.as_ref().map(|d| d.label.clone()).unwrap_or_default();
         }
         if discord.ready() {
@@ -275,7 +279,9 @@ fn pick(
     mode: &str,
     handle: &str,
     latest: &Arc<Mutex<Option<Track>>>,
+    cards: &mut Vec<Card>,
     card: &mut Option<Card>,
+    rot: &mut (usize, Instant),
     card_state: &mut String,
     card_at: &mut Option<Instant>,
     started_at: i64,
@@ -302,9 +308,9 @@ fn pick(
     }
     if card_at.map(|t| t.elapsed() >= CARD_POLL).unwrap_or(true) {
         match fetch_card(handle) {
-            Some(c) => {
-                *card_state = if c.is_some() { "ok".into() } else { "off".into() };
-                *card = c;
+            Some(list) => {
+                *card_state = if list.is_empty() { "off".into() } else { "ok".into() };
+                *cards = list;
                 *card_at = Some(Instant::now());
             }
             None => {
@@ -313,7 +319,23 @@ fn pick(
             }
         }
     }
-    let mut c = card.as_ref()?.clone();
+    if cards.is_empty() {
+        *card = None;
+        return None;
+    }
+    let rotate = cfg.get("rotate").and_then(Value::as_u64).unwrap_or(0);
+    let idx = if rotate >= 30 && cards.len() > 1 {
+        if rot.1.elapsed() >= Duration::from_secs(rotate) {
+            rot.0 = (rot.0 + 1) % cards.len();
+            rot.1 = Instant::now();
+        }
+        rot.0 % cards.len()
+    } else {
+        let want = cfg.get("slot").and_then(Value::as_u64).unwrap_or(0) as u32;
+        cards.iter().position(|c| c.slot == want).unwrap_or(0)
+    };
+    *card = Some(cards[idx].clone());
+    let mut c = cards[idx].clone();
     if let Some(k) = kind_num(&text("kind")) {
         c.kind = k;
     }
@@ -321,11 +343,11 @@ fn pick(
     Some(Desired { key: format!("c|{custom_name}|{c:?}"), start: started_at, label: format!("your card ({})", c.title), activity: build_card_activity(c, started_at, custom_name) })
 }
 
-fn fetch_card(handle: &str) -> Option<Option<Card>> {
+fn fetch_card(handle: &str) -> Option<Vec<Card>> {
     let (status, body) = sys::http_get(&format!("{API_ORIGIN}/v1/public/presence-card/{}", percent_encode(handle)), 5)?;
     match status {
-        404 => Some(None),
-        200 => Some(serde_json::from_str::<Value>(&body).ok().and_then(|v| parse_card(&v))),
+        404 => Some(Vec::new()),
+        200 => Some(serde_json::from_str::<Value>(&body).ok().map(|v| parse_cards(&v)).unwrap_or_default()),
         _ => None,
     }
 }

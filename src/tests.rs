@@ -223,3 +223,26 @@ fn update_manifest_signature_and_versions() {
     assert!(!crate::update::is_newer("3.2.9", "3.3.0"));
     assert!(!crate::update::is_newer("x", "3.3.0"));
 }
+
+#[test]
+fn several_cards_and_second_button() {
+    let v = serde_json::json!({
+        "handle": "anna", "title": "main card", "bio": "x", "kind": "listening",
+        "cards": [
+            {"slot": 1, "name": "night", "title": "night owl", "bio": "sleepy", "kind": "playing", "btn_label": "my spotify", "btn_url": "https://open.spotify.com/user/x"},
+            {"slot": 0, "name": "", "title": "main card", "bio": "x"},
+            {"slot": 2, "title": "bad button", "btn_label": "go", "btn_url": "http://plain.example.com"},
+            {"slot": 3, "title": "x"}
+        ]
+    });
+    let list = crate::logic::parse_cards(&v);
+    assert_eq!(list.iter().map(|c| c.slot).collect::<Vec<_>>(), vec![0, 1, 2]);
+    assert_eq!(list[1].name, "night");
+    let a = crate::logic::build_card_activity(&list[1], 1, true);
+    assert_eq!(a["buttons"].as_array().unwrap().len(), 2);
+    assert_eq!(a["buttons"][1]["label"], "my spotify");
+    let b = crate::logic::build_card_activity(&list[2], 1, true);
+    assert_eq!(b["buttons"].as_array().unwrap().len(), 1, "a plain http link is dropped");
+    let old = serde_json::json!({"handle": "anna", "title": "just one", "bio": ""});
+    assert_eq!(crate::logic::parse_cards(&old).len(), 1);
+}

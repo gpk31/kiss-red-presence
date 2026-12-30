@@ -19,6 +19,8 @@ pub struct Shared {
     pub lookup: bool,
     pub notice: String,
     pub update: String,
+    pub cards_info: Value,
+    pub active_slot: u32,
 }
 
 const ICON_B64: &str = include_str!("../assets/icon-64.b64");
@@ -81,7 +83,14 @@ fn status_json(shared: &Arc<Mutex<Shared>>) -> Value {
         "configured": mode == "music" || is_handle(&t("handle")),
         "notice": s.notice,
         "update": s.update,
+        "cards": s.cards_info,
+        "slot": s.active_slot,
+        "rotate": t_u64(&s.cfg, "rotate"),
     })
+}
+
+fn t_u64(cfg: &Map<String, Value>, k: &str) -> u64 {
+    cfg.get(k).and_then(Value::as_u64).unwrap_or(0)
 }
 
 fn save_settings(shared: &Arc<Mutex<Shared>>, body: &str) -> Result<(), String> {
@@ -109,6 +118,9 @@ fn save_settings(shared: &Arc<Mutex<Shared>>, body: &str) -> Result<(), String> 
     s.cfg.insert("progressBar".into(), json!(flag("progressBar")));
     s.cfg.insert("appFilter".into(), json!(clip(v.get("appFilter").and_then(Value::as_str).unwrap_or(""), 40)));
     s.cfg.insert("startup".into(), json!(startup));
+    let rotate = v.get("rotate").and_then(Value::as_u64).unwrap_or(0);
+    s.cfg.insert("rotate".into(), json!(if rotate == 0 { 0 } else { rotate.clamp(30, 86400) }));
+    s.cfg.insert("slot".into(), json!(v.get("slot").and_then(Value::as_u64).unwrap_or(0).min(9)));
     s.cfg.insert("autoUpdate".into(), json!(v.get("autoUpdate").and_then(Value::as_bool).unwrap_or(true)));
     if startup != was_startup || startup {
         sys::set_autostart(startup);
@@ -144,7 +156,7 @@ main{transform:translateY(14px);opacity:0;transition:transform .26s cubic-bezier
 .pre{display:flex;align-items:center;border:1px solid #2a2a38;border-radius:10px;background:#0b0b11;transition:border-color .15s,box-shadow .15s}.pre:focus-within{border-color:#cc97ab;box-shadow:0 0 0 3px rgba(204,151,171,.15)}.pre span{padding-left:11px;color:#6f6f80}
 input[type=text]{width:100%;padding:8px 10px;border:0;background:transparent;color:#fff;font:inherit;outline:0;user-select:text}
 .seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:11px;background:#0b0b11;border:1px solid #2a2a38}
-.seg button{position:relative;z-index:1;padding:7px 0;border-radius:8px;background:transparent;color:#9a9aa8;font:600 12px system-ui;border:0;cursor:pointer;transition:color .2s}.seg button.on{color:#1a1016}.pill{position:absolute;z-index:0;top:3px;bottom:3px;left:3px;width:calc((100% - 6px - 3px*(var(--n) - 1))/var(--n));border-radius:8px;background:#cc97ab;box-shadow:0 4px 12px -4px rgba(204,151,171,.7);transform:translateX(calc(var(--i)*(100% + 3px)));will-change:transform}.seg.ready .pill{transition:transform .26s cubic-bezier(.3,.9,.3,1)}.col{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .24s cubic-bezier(.3,.9,.3,1),opacity .2s}.col.open{grid-template-rows:1fr;opacity:1}.col>.ci{overflow:hidden;min-height:0}@media (prefers-reduced-motion:reduce){*{transition:none!important}}.seg button:not(.on):hover{color:#fff}
+.seg button{position:relative;z-index:1;padding:7px 0;border-radius:8px;background:transparent;color:#9a9aa8;font:600 12px system-ui;border:0;cursor:pointer;transition:color .2s}.seg button.on{color:#1a1016}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{padding:6px 11px;border-radius:99px;border:1px solid #2a2a38;background:transparent;color:#a8a8b6;font:600 11.5px system-ui;cursor:pointer;transition:background .18s,color .18s,border-color .18s}.chip.on{background:#cc97ab;border-color:#cc97ab;color:#1a1016}.rotrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#9a9aa8}.rotrow select{background:#0b0b11;color:#e6e6ee;border:1px solid #2a2a38;border-radius:8px;padding:4px 6px;font:12px system-ui}.pill{position:absolute;z-index:0;top:3px;bottom:3px;left:3px;width:calc((100% - 6px - 3px*(var(--n) - 1))/var(--n));border-radius:8px;background:#cc97ab;box-shadow:0 4px 12px -4px rgba(204,151,171,.7);transform:translateX(calc(var(--i)*(100% + 3px)));will-change:transform}.seg.ready .pill{transition:transform .26s cubic-bezier(.3,.9,.3,1)}.col{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .24s cubic-bezier(.3,.9,.3,1),opacity .2s}.col.open{grid-template-rows:1fr;opacity:1}.col>.ci{overflow:hidden;min-height:0}@media (prefers-reduced-motion:reduce){*{transition:none!important}}.seg button:not(.on):hover{color:#fff}
 .kseg{grid-template-columns:repeat(4,1fr)}.kseg button{font-size:11px}#kindbox .cp{padding-bottom:6px}.hint{font-size:11.5px;color:#7d7d8c;margin-top:6px;min-height:1.4em}
 .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12.5px;color:#d8d8e2;cursor:pointer}
 .sw{position:relative;width:34px;height:20px;border-radius:99px;background:#2a2a38;transition:background .18s;flex-shrink:0}.sw:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .18s}.tg input{display:none}.tg input:checked+.sw{background:#cc97ab}.tg input:checked+.sw:after{transform:translateX(14px);background:#1a1016}
@@ -158,9 +170,10 @@ button{font-family:inherit;cursor:pointer;border:0}
 <div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
 <div class="sec">
 <div class="lab">YOUR KISS.RED USERNAME</div><div class="pre"><span>kiss.red/</span><input type="text" id="h" maxlength="40" autocomplete="off" spellcheck="false"></div>
-<div class="lab">WHAT TO SHOW</div><div class="seg" id="seg" style="--n:3"><i class="pill"></i><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Both</button></div>
+<div class="lab">WHAT TO SHOW</div><div class="seg" id="seg" style="--n:3"><i class="pill"></i><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Song + card</button></div>
 <div class="hint" id="hint"></div>
 <div id="kindbox" class="col"><div class="ci"><div class="cp"><div class="lab">CARD TYPE</div><div class="seg kseg" id="kseg" style="--n:4"><i class="pill"></i><button data-k="listening">Listening</button><button data-k="playing">Playing</button><button data-k="watching">Watching</button><button data-k="competing">Competing</button></div></div></div></div>
+<div id="cardsbox" class="col"><div class="ci"><div class="cp"><div class="lab">YOUR CARDS</div><div class="chips" id="chips"></div><div class="rotrow" id="rotrow"><span>Switch every</span><select id="rot"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option><option value="3600">1 hour</option></select></div></div></div></div>
 <div id="mus" class="col"><div class="ci"><div class="cp">
 <label class="tg"><span>Find cover art</span><input type="checkbox" id="c"><i class="sw"></i></label>
 <label class="tg"><span>Progress bar</span><input type="checkbox" id="p"><i class="sw"></i></label>
@@ -177,12 +190,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape')window.ipc.postMessa
 addEventListener('load',()=>requestAnimationFrame(()=>document.body.classList.add('in')));
 window.fetch=(url,o)=>new Promise(res=>{const id=++seq;pend[id]=res;window.ipc.postMessage(JSON.stringify({id,path:url,body:(o&&o.body)||""}))});
 window.__r=(id,status,text)=>{const r=pend[id];delete pend[id];if(r)r({ok:status<300,status,json:async()=>JSON.parse(text)})};
-const $=i=>document.getElementById(i);let mode="card",kind="listening",filled=false,S=null,timer=0,svT=0;
+const $=i=>document.getElementById(i);let mode="card",kind="listening",slot=0,rotate=0,filled=false,S=null,timer=0,svT=0;
 const VERB={0:"Playing",2:"Listening to",3:"Watching",5:"Competing in"};
-const HINT={card:"Shows the card you designed in Studio.",music:"Shows the song playing on this PC.",auto:"Music while something plays, your card the rest of the time."};
+const HINT={card:"Shows the card you designed in Studio.",music:"Shows the song playing on this PC.",auto:"Your song while music plays, your card when nothing plays or it is paused."};
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function flag(t,bad){const v=$("sv");v.textContent=t;v.className="sv on"+(bad?" bad":"");clearTimeout(svT);if(!bad)svT=setTimeout(()=>v.className="sv",1400)}
-function settings(){return{handle:$("h").value,mode,kind,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,autoUpdate:$("u").checked,appFilter:$("f").value}}
+function settings(){return{handle:$("h").value,mode,kind,slot,rotate,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,autoUpdate:$("u").checked,appFilter:$("f").value}}
 function queue(){clearTimeout(timer);timer=setTimeout(commit,550)}
 async function commit(){timer=0;try{const r=await fetch("/api/config",{method:"POST",body:JSON.stringify(settings())});const j=await r.json();if(!r.ok){flag(j.error||"Could not save",true)}else{flag("Saved \u2713");render(j)}}catch(e){flag("Could not save",true)}}
 function hero(s){
@@ -208,15 +221,20 @@ function render(s){
  $("st").textContent=!s.discord?"Discord not found. Open the Discord app.":ok?"Live in Discord":s.mode==="music"?"Ready, waiting for music":s.card==="off"?"Connected, your card is off":s.card==="offline"?"Connected, kiss.red unreachable":"Connected";
  $("setup").hidden=s.configured&&!s.notice;$("notice").textContent=s.notice||"";
  hero(s);
- if(!filled){filled=true;mode=s.mode;kind=s.kind||"listening";$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("f").value=s.appFilter;
+ if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("f").value=s.appFilter;
   if(s.packaged){$("ulab").style.display="none";$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}
  else if(s.handle&&s.handle!==$("h").value&&document.activeElement!==$("h")){$("h").value=s.handle}
  for(const b of $("seg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.m===mode);
  $("mus").classList.toggle("open",mode!=="card");
  $("kindbox").classList.toggle("open",mode!=="music");for(const b of $("kseg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.k===kind);slide();
- $("ql").hidden=!s.menu_failed;$("upd").hidden=!s.update;$("upd").textContent=s.update||"";
+ chips(s);$("ql").hidden=!s.menu_failed;$("upd").hidden=!s.update;$("upd").textContent=s.update||"";
  $("hint").textContent=HINT[mode]+($("hint").dataset.pk?" To start with Windows, turn this app on in Windows Settings > Apps > Startup.":"");
  fit()}
+function chips(s){const list=s.cards||[],box=$("chips");$("cardsbox").classList.toggle("open",mode!=="music"&&list.length>1);
+ const sig=JSON.stringify([list,rotate,rotate?s.slot:slot]);if(chips.sig===sig)return;chips.sig=sig;box.replaceChildren();
+ for(const c of list){const b=el("button","chip"+(!rotate&&slot===c.slot||rotate&&s.slot===c.slot?" on":""),c.name);b.title=c.title;b.onclick=()=>{slot=c.slot;rotate=0;queue();chips.sig="";render(Object.assign({},S,{slot}))};box.append(b)}
+ const r=el("button","chip"+(rotate?" on":""),"Rotate");r.onclick=()=>{rotate=rotate?0:300;queue();chips.sig="";render(S)};box.append(r);
+ $("rotrow").style.display=rotate?"flex":"none";$("rot").value=String(rotate||300)}
 function slide(){for(const s of [$("seg"),$("kseg")]){const bs=[...s.querySelectorAll("button")];s.style.setProperty("--i",Math.max(0,bs.findIndex(b=>b.classList.contains("on"))));if(!s.classList.contains("ready"))requestAnimationFrame(()=>requestAnimationFrame(()=>s.classList.add("ready")))}}
 function send(h){fit.h=h;window.ipc.postMessage(JSON.stringify({id:0,path:'/ui/size',body:String(h)}))}
 function fit(){let h=document.body.offsetHeight+2;for(const c of document.querySelectorAll(".col")){h+=(c.classList.contains("open")?c.firstElementChild.scrollHeight:0)-c.offsetHeight}
@@ -224,6 +242,7 @@ function fit(){let h=document.body.offsetHeight+2;for(const c of document.queryS
 for(const b of $("kseg").querySelectorAll("button"))b.onclick=()=>{kind=b.dataset.k;render(S);queue()};
 for(const b of $("seg").querySelectorAll("button"))b.onclick=()=>{mode=b.dataset.m;render(Object.assign({},S,{mode}));queue()};
 for(const i of ["h","f"])$(i).addEventListener("input",queue);
+$("rot").onchange=()=>{rotate=+$("rot").value;queue()};
 for(const i of ["c","p","s","u"])$(i).addEventListener("change",queue);
 $("auto").onclick=async()=>{render(await (await fetch("/api/autofind",{method:"POST",body:"{}"})).json())};
 $("quit").onclick=()=>window.ipc.postMessage(JSON.stringify({id:0,path:"/ui/hide",body:""}));

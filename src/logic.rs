@@ -175,6 +175,10 @@ pub struct Card {
     pub bio: String,
     pub large: String,
     pub small: String,
+    pub slot: u32,
+    pub name: String,
+    pub btn_label: String,
+    pub btn_url: String,
 }
 
 fn is_media_url(u: &str) -> bool {
@@ -189,9 +193,8 @@ fn is_media_url(u: &str) -> bool {
     hex.len() == 16 && hex.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) && matches!(ext, "png" | "jpg" | "webp")
 }
 
-pub fn parse_card(v: &Value) -> Option<Card> {
+fn card_from(v: &Value, handle: &str) -> Option<Card> {
     let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("");
-    let handle = s("handle");
     if !is_handle(handle) {
         return None;
     }
@@ -206,7 +209,40 @@ pub fn parse_card(v: &Value) -> Option<Card> {
         _ => 2,
     };
     let keep = |u: &str| if is_media_url(u) { u.to_string() } else { String::new() };
-    Some(Card { handle: handle.to_string(), kind, title, bio: clip_lines(&clean_bio(s("bio")), BIO_MAX), large: keep(s("large_url")), small: keep(s("small_url")) })
+    let btn_label = clip(s("btn_label"), 32);
+    let btn_url = s("btn_url");
+    let (btn_label, btn_url) = if btn_label.chars().count() >= 2 && btn_url.starts_with("https://") && btn_url.len() <= 256 && !btn_url.chars().any(|c| c.is_control() || c == ' ') {
+        (btn_label, btn_url.to_string())
+    } else {
+        (String::new(), String::new())
+    };
+    Some(Card {
+        handle: handle.to_string(),
+        kind,
+        title,
+        bio: clip_lines(&clean_bio(s("bio")), BIO_MAX),
+        large: keep(s("large_url")),
+        small: keep(s("small_url")),
+        slot: v.get("slot").and_then(Value::as_u64).unwrap_or(0).min(9) as u32,
+        name: clip(s("name"), 20),
+        btn_label,
+        btn_url,
+    })
+}
+
+pub fn parse_card(v: &Value) -> Option<Card> {
+    card_from(v, v.get("handle").and_then(Value::as_str).unwrap_or(""))
+}
+
+pub fn parse_cards(v: &Value) -> Vec<Card> {
+    let handle = v.get("handle").and_then(Value::as_str).unwrap_or("");
+    let mut out: Vec<Card> = match v.get("cards").and_then(Value::as_array) {
+        Some(list) if !list.is_empty() => list.iter().take(5).filter_map(|c| card_from(c, handle)).collect(),
+        _ => parse_card(v).into_iter().collect(),
+    };
+    out.sort_by_key(|c| c.slot);
+    out.dedup_by_key(|c| c.slot);
+    out
 }
 
 pub fn kind_num(name: &str) -> Option<u32> {
@@ -292,7 +328,11 @@ pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Valu
     if !assets.is_empty() {
         a["assets"] = Value::Object(assets);
     }
-    a["buttons"] = json!([{"label": visit_label(&c.handle), "url": format!("https://kiss.red/{}", c.handle)}]);
+    let mut buttons = vec![json!({"label": visit_label(&c.handle), "url": format!("https://kiss.red/{}", c.handle)})];
+    if !c.btn_url.is_empty() {
+        buttons.push(json!({"label": c.btn_label, "url": c.btn_url}));
+    }
+    a["buttons"] = Value::Array(buttons);
     a
 }
 
