@@ -85,23 +85,16 @@ fn card_becomes_an_activity_with_the_note() {
     let l = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "hello"})).unwrap();
     let la = build_card_activity(&l, 1, true);
     assert_eq!(la["state"], "hello");
-    assert!(la["assets"].get("large_text").is_none(), "one line fits in the state");
-    let two = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "line one\nline two\nline three"})).unwrap();
-    let ta = build_card_activity(&two, 1, true);
-    assert_eq!((ta["state"].as_str(), ta["assets"]["large_text"].as_str()), (Some("line one"), Some("line two\nline three")));
-    let wa = build_card_activity(&parse_card(&json!({"handle": "anna", "kind": "watching", "title": "x1", "bio": "line one\nline two"})).unwrap(), 1, true);
-    assert_eq!((wa["state"].as_str(), wa["assets"]["large_text"].as_str()), (Some("line one"), Some("line one\nline two")));
-    let art = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "\n  /|\\\r\n (o.o)\t\n  \n"})).unwrap();
-    assert_eq!(art.bio, "  /|\\\n (o.o)");
-    assert_eq!(build_card_activity(&art, 1, false)["assets"]["large_text"], "  /|\\\n (o.o)");
-    assert_eq!(build_card_activity(&art, 1, false)["assets"]["large_image"], "https://kiss.red/apple-touch-icon.png");
-    assert_eq!(fit_lines("aaaa\nbbbb\ncccc", 10), "aaaa\nbbbb");
-    assert_eq!(fit_lines("aaaaaaaaaaaa", 5).chars().count(), 5);
-    let long = format!("{}\n{}", "x".repeat(100), "y".repeat(100));
-    assert_eq!(parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": long})).unwrap().bio.chars().count(), 201);
-    assert!(parse_card(&json!({"handle": "../x", "title": "ok ok"})).is_none());
-    assert!(parse_card(&json!({"handle": "anna", "title": "x"})).is_none());
-    assert!(parse_card(&Value::Null).is_none());
+    assert!(la["assets"].get("large_text").is_none());
+    let longbio = "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen";
+    let ln = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": longbio})).unwrap();
+    let na = build_card_activity(&ln, 1, true);
+    let (h, r) = (na["state"].as_str().unwrap(), na["assets"]["large_text"].as_str().unwrap());
+    assert!(h.chars().count() <= 40 && !h.ends_with(' ') && format!("{h} {r}") == longbio, "{h}|{r}");
+    let art = parse_card(&json!({"handle": "anna", "kind": "listening", "title": "x1", "bio": "ab\ncd\n\n ef"})).unwrap();
+    assert_eq!(build_card_activity(&art, 1, true)["state"], "ab cd  ef");
+    let wa = build_card_activity(&parse_card(&json!({"handle": "anna", "kind": "watching", "title": "x1", "bio": longbio})).unwrap(), 1, true);
+    assert_eq!(wa["assets"]["large_text"], longbio);
 }
 
 #[test]

@@ -206,7 +206,7 @@ pub fn parse_card(v: &Value) -> Option<Card> {
         _ => 2,
     };
     let keep = |u: &str| if is_media_url(u) { u.to_string() } else { String::new() };
-    Some(Card { handle: handle.to_string(), kind, title, bio: clip_lines(&clean_bio(s("bio")), 256), large: keep(s("large_url")), small: keep(s("small_url")) })
+    Some(Card { handle: handle.to_string(), kind, title, bio: clip_lines(&clean_bio(s("bio")), BIO_MAX), large: keep(s("large_url")), small: keep(s("small_url")) })
 }
 
 pub fn kind_num(name: &str) -> Option<u32> {
@@ -235,29 +235,55 @@ pub fn visit_label(handle: &str) -> String {
 
 pub const DEFAULT_IMAGE: &str = "https://kiss.red/apple-touch-icon.png";
 
+pub const HEAD_CHARS: usize = 40;
+pub const BIO_MAX: usize = 170;
+
+pub fn flat_bio(s: &str) -> String {
+    let t: Vec<&str> = s.split('\n').map(|l| l.trim_end()).filter(|l| !l.is_empty()).collect();
+    t.join(" ")
+}
+
+pub fn split_bio(bio: &str) -> (String, String) {
+    let flat = flat_bio(bio);
+    if flat.chars().count() <= HEAD_CHARS {
+        return (flat, String::new());
+    }
+    let chars: Vec<char> = flat.chars().collect();
+    let cut = (10..=HEAD_CHARS).rev().find(|&i| chars[i] == ' ').unwrap_or(HEAD_CHARS);
+    let head: String = chars[..cut].iter().collect();
+    let rest: String = chars[cut..].iter().collect::<String>().trim_start().to_string();
+    (head.trim_end().to_string(), rest)
+}
+
+fn fit_words(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let chars: Vec<char> = s.chars().collect();
+    let cut = (max / 2..max).rev().find(|&i| chars[i] == ' ').unwrap_or(max - 1);
+    let mut out: String = chars[..cut].iter().collect();
+    out = out.trim_end().to_string();
+    out.push('\u{2026}');
+    out
+}
+
 pub fn build_card_activity(c: &Card, started_ms: i64, custom_name: bool) -> Value {
     let note = format!("kiss.red/{}", c.handle);
-    let flat = clip(&c.bio.replace('\n', " "), 128);
+    let (head, rest) = split_bio(&c.bio);
     let mut a = if custom_name {
         let mut a = json!({"type": c.kind, "name": note, "details": at_least_2(&c.title), "status_display_type": 0, "timestamps": {"start": started_ms}});
-        let mut lines = c.bio.split('\n');
-        let first = clip_lines(lines.next().unwrap_or(""), 128);
-        if !first.is_empty() {
-            a["state"] = json!(at_least_2(&first));
+        if !head.is_empty() {
+            a["state"] = json!(at_least_2(&head));
         }
-        let _ = &flat;
         a
     } else {
         json!({"type": c.kind, "details": at_least_2(&c.title), "state": note, "status_display_type": 1, "timestamps": {"start": started_ms}})
     };
     let mut assets = Map::new();
     assets.insert("large_image".into(), json!(if c.large.is_empty() { DEFAULT_IMAGE } else { c.large.as_str() }));
-    let mut big = c.bio.clone();
-    if custom_name && c.kind == 2 {
-        big = c.bio.split_once('\n').map(|(_, rest)| rest.to_string()).unwrap_or_default();
-    }
+    let big = if custom_name && c.kind == 2 { rest } else { flat_bio(&c.bio) };
     if !big.trim().is_empty() {
-        assets.insert("large_text".into(), json!(at_least_2(&fit_lines(&big, 128))));
+        assets.insert("large_text".into(), json!(at_least_2(&fit_words(&big, 128))));
     }
     if !c.small.is_empty() {
         assets.insert("small_image".into(), json!(c.small));
