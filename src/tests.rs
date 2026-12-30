@@ -120,17 +120,25 @@ fn dashboard_is_local_only_and_validates() {
     assert_eq!(st["configured"], false);
     assert!(web::page_html().contains("window.ipc.postMessage") && !web::page_html().contains("127.0.0.1"), "the page talks to the app, not to an address");
 
-    let body = json!({"handle": "https://kiss.red/Anna", "mode": "card", "cover": true, "startup": false}).to_string();
-    assert_eq!(web::handle(&shared, "/api/config", &json!({"handle": "x y", "mode": "card"}).to_string()).0, 400);
-    assert_eq!(web::handle(&shared, "/api/config", &json!({"handle": "anna", "mode": "weird"}).to_string()).0, 400);
+    assert_eq!(web::handle(&shared, "/api/config", &json!({"mode": "weird"}).to_string()).0, 400);
     assert_eq!(web::handle(&shared, "/api/nope", "").0, 404);
+    let body = json!({"handle": "someone-else", "mode": "card", "cover": true, "startup": false}).to_string();
     let (code, out) = web::handle(&shared, "/api/config", &body);
     assert_eq!(code, 200, "{out}");
     let st: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!((st["handle"].as_str(), st["configured"].as_bool()), (Some("anna"), Some(true)));
+    assert_eq!(st["handle"], "", "the panel cannot set the username");
+    assert_eq!(st["verified"], false);
     assert!(shared.lock().unwrap().dirty);
-    let saved = std::fs::read_to_string(dir.join("kiss-red-presence").join("config.json")).unwrap();
-    assert!(saved.contains("\"handle\": \"anna\""));
+    shared.lock().unwrap().cfg.insert("handle".into(), json!("anna"));
+    shared.lock().unwrap().cfg.insert("token".into(), json!("a".repeat(64)));
+    let (_, out) = web::handle(&shared, "/api/status", "");
+    let st: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!((st["verified"].as_bool(), st["configured"].as_bool()), (Some(true), Some(true)));
+    assert!(!shared.lock().unwrap().connect);
+    web::handle(&shared, "/api/connect", "{}");
+    assert!(shared.lock().unwrap().connect);
+    web::handle(&shared, "/api/disconnect", "{}");
+    assert!(shared.lock().unwrap().disconnect);
 
     assert!(!shared.lock().unwrap().quit);
     assert_eq!(web::handle(&shared, "/api/quit", "{}").0, 200);

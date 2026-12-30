@@ -82,19 +82,10 @@ fn main() {
     sys::register_protocol();
 
     let mut cfg = sys::load_config();
-    for a in &args {
-        if let Some(h) = a.strip_prefix("--user=") {
-            cfg.insert("handle".into(), json!(clean_handle(h)));
-        }
-    }
     let shared = Arc::new(Mutex::new(Shared { cfg, ..Default::default() }));
     let configured = {
-        if let Some(h) = sys::take_pending() {
-            let mut s = shared.lock().unwrap();
-            s.cfg.insert("handle".into(), json!(h));
-            s.cfg.insert("mode".into(), json!("card"));
-            let _ = sys::save_config(&s.cfg);
-            s.notice = format!("Connected as kiss.red/{h}");
+        if sys::take_pending().is_some() {
+            shared.lock().unwrap().connect = true;
         }
         let s = shared.lock().unwrap();
         let mode = s.cfg.get("mode").and_then(Value::as_str).unwrap_or("card");
@@ -115,13 +106,114 @@ fn main() {
 }
 
 pub fn apply_pending(shared: &Arc<Mutex<Shared>>) {
-    if let Some(h) = sys::take_pending() {
+    if sys::take_pending().is_some() {
+        shared.lock().unwrap().connect = true;
+    }
+}
+
+static LINKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn start_link(shared: &Arc<Mutex<Shared>>) {
+    if LINKING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let shared = shared.clone();
+    std::thread::spawn(move || {
+        link_flow(&shared);
+        LINKING.store(false, std::sync::atomic::Ordering::SeqCst);
+    });
+}
+
+fn set_link(shared: &Arc<Mutex<Shared>>, text: &str) {
+    shared.lock().unwrap().link = text.to_string();
+}
+
+fn link_flow(shared: &Arc<Mutex<Shared>>) {
+    let code = sys::http_post("https://api.kiss.red/v1/public/presence-link/start", None, "{}", 15)
+        .filter(|(c, _)| *c == 200)
+        .and_then(|(_, b)| serde_json::from_str::<Value>(&b).ok())
+        .and_then(|v| v.get("code").and_then(Value::as_str).map(|s| s.to_string()))
+        .filter(|c| c.len() == 20 && c.bytes().all(|b| b.is_ascii_hexdigit()));
+    let Some(code) = code else {
+        set_link(shared, "Could not reach kiss.red. Check your internet and press Connect again.");
+        return;
+    };
+    sys::open_url(&format!("https://kiss.red/studio?link={code}"));
+    set_link(shared, "Confirm on the kiss.red page that just opened. Sign in there if it asks.");
+    let body = format!("{{\"code\":\"{code}\"}}");
+    for _ in 0..200 {
+        sleep(Duration::from_secs(3));
+        let Some((status, text)) = sys::http_post("https://api.kiss.red/v1/public/presence-link/claim", None, &body, 15) else { continue };
+        if status == 404 {
+            set_link(shared, "That link expired. Press Connect to try again.");
+            return;
+        }
+        if status != 200 {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
+        if v.get("status").and_then(Value::as_str) != Some("ok") {
+            continue;
+        }
+        let token = v.get("token").and_then(Value::as_str).unwrap_or("");
+        let handle = clean_handle(v.get("handle").and_then(Value::as_str).unwrap_or(""));
+        if token.len() == 64 && is_handle(&handle) {
+            let mut s = shared.lock().unwrap();
+            s.cfg.insert("token".into(), json!(token));
+            s.cfg.insert("handle".into(), json!(handle));
+            s.cfg.remove("noAuto");
+            if s.cfg.get("mode").and_then(Value::as_str).is_none() {
+                s.cfg.insert("mode".into(), json!("card"));
+            }
+            let _ = sys::save_config(&s.cfg);
+            s.dirty = true;
+            s.link = String::new();
+            s.notice = String::new();
+            return;
+        }
+    }
+    set_link(shared, "That link expired. Press Connect to try again.");
+}
+
+fn disconnect(shared: &Arc<Mutex<Shared>>) {
+    let token = {
         let mut s = shared.lock().unwrap();
-        s.cfg.insert("handle".into(), json!(h));
-        s.cfg.insert("mode".into(), json!("card"));
+        let t = s.cfg.get("token").and_then(Value::as_str).unwrap_or("").to_string();
+        s.cfg.remove("token");
+        s.cfg.remove("handle");
+        s.cfg.insert("noAuto".into(), json!(true));
         let _ = sys::save_config(&s.cfg);
         s.dirty = true;
-        s.notice = format!("Connected as kiss.red/{h}");
+        s.link = String::new();
+        s.notice = String::new();
+        t
+    };
+    if token.len() == 64 {
+        std::thread::spawn(move || {
+            let _ = sys::http_post("https://api.kiss.red/v1/public/presence-link/revoke", Some(&token), "{}", 15);
+        });
+    }
+}
+
+fn verify_token(shared: &Arc<Mutex<Shared>>) {
+    let token = shared.lock().unwrap().cfg.get("token").and_then(Value::as_str).unwrap_or("").to_string();
+    if token.len() != 64 {
+        return;
+    }
+    let Some((status, body)) = sys::http_get_auth("https://api.kiss.red/v1/public/presence-me", &token, 15) else { return };
+    let mut s = shared.lock().unwrap();
+    if status == 401 {
+        s.cfg.remove("token");
+        let _ = sys::save_config(&s.cfg);
+        s.dirty = true;
+        s.notice = "This app was disconnected on kiss.red. Press Connect to link it again.".into();
+    } else if status == 200 {
+        let h = serde_json::from_str::<Value>(&body).ok().and_then(|v| v.get("handle").and_then(Value::as_str).map(clean_handle)).unwrap_or_default();
+        if is_handle(&h) && s.cfg.get("handle").and_then(Value::as_str) != Some(h.as_str()) {
+            s.cfg.insert("handle".into(), json!(h));
+            let _ = sys::save_config(&s.cfg);
+            s.dirty = true;
+        }
     }
 }
 
@@ -137,11 +229,15 @@ fn lookup_handle(shared: &Arc<Mutex<Shared>>, discord_id: &str) {
             s.dirty = true;
             s.notice = format!("Found your account: kiss.red/{h}");
         }
-        None => s.notice = "No kiss.red account is linked to this Discord account, or your card is switched off in Studio. Type your username, or connect on kiss.red.".into(),
+        None => s.notice = "No kiss.red account is linked to this Discord account, or your card is switched off in Studio. Press Connect to link it.".into(),
     }
 }
 
 fn run(shared: Arc<Mutex<Shared>>) {
+    {
+        let sh = shared.clone();
+        std::thread::spawn(move || verify_token(&sh));
+    }
     let latest: Arc<Mutex<Option<Track>>> = Arc::new(Mutex::new(None));
     let mut media_started = false;
     let started_at = now_ms();
@@ -167,12 +263,20 @@ fn run(shared: Arc<Mutex<Shared>>) {
     let mut auto_tried = false;
 
     loop {
-        let (cfg, quit, dirty) = {
+        let (cfg, quit, dirty, want_connect, want_disconnect) = {
             let mut s = shared.lock().unwrap();
             let d = s.dirty;
             s.dirty = false;
-            (s.cfg.clone(), s.quit, d)
+            let c = std::mem::take(&mut s.connect);
+            let x = std::mem::take(&mut s.disconnect);
+            (s.cfg.clone(), s.quit, d, c, x)
         };
+        if want_connect {
+            start_link(&shared);
+        }
+        if want_disconnect {
+            disconnect(&shared);
+        }
         if quit {
             if discord.ready() {
                 discord.set_activity(None);
@@ -209,7 +313,8 @@ fn run(shared: Arc<Mutex<Shared>>) {
             std::mem::take(&mut s.lookup)
         };
         let known = mode == "music" || is_handle(&handle);
-        if discord.ready() && !discord.user_id.is_empty() && (requested || (!known && !auto_tried)) {
+        let no_auto = cfg.get("noAuto").and_then(Value::as_bool).unwrap_or(false);
+        if discord.ready() && !discord.user_id.is_empty() && !no_auto && (requested || (!known && !auto_tried)) {
             auto_tried = true;
             lookup_handle(&shared, &discord.user_id);
         }
@@ -226,7 +331,7 @@ fn run(shared: Arc<Mutex<Shared>>) {
         {
             let mut s = shared.lock().unwrap();
             s.card = card_state.clone();
-            s.card_info = card.as_ref().map(|c| json!({"title": c.title, "bio": c.bio, "large": c.large, "small": c.small, "kind": c.kind})).unwrap_or(Value::Null);
+            s.card_info = card.as_ref().map(|c| json!({"title": c.title, "bio": c.bio, "large": c.large, "small": c.small, "kind": c.kind, "extra": c.extra})).unwrap_or(Value::Null);
             s.cards_info = Value::Array(cards.iter().map(|c| json!({"slot": c.slot, "name": if c.name.is_empty() { format!("Card {}", c.slot + 1) } else { c.name.clone() }, "title": c.title})).collect());
             s.active_slot = card.as_ref().map(|c| c.slot).unwrap_or(0);
             s.showing = desired.as_ref().map(|d| d.label.clone()).unwrap_or_default();
@@ -262,10 +367,10 @@ fn run(shared: Arc<Mutex<Shared>>) {
                         if d.key.starts_with("c|") {
                             sys::log(&format!("card sent: {}", d.activity));
                             let today = logic::today_days();
-                            if pinged_day != today && !discord.user_id.is_empty() {
+                            let token = cfg.get("token").and_then(Value::as_str).unwrap_or("").to_string();
+                            if pinged_day != today && token.len() == 64 {
                                 pinged_day = today;
-                                let id = discord.user_id.clone();
-                                std::thread::spawn(move || sys::ping_card_day(&id));
+                                std::thread::spawn(move || sys::ping_card_day(&token));
                             }
                         }
                         awaiting_name = d.activity.get("name").and_then(Value::as_str).map(|s| s.to_string());

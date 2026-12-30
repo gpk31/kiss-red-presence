@@ -66,14 +66,58 @@ pub fn spawn_updated(exe: &std::path::Path) -> bool {
     hide(&mut cmd).spawn().is_ok()
 }
 
-pub fn ping_card_day(discord_id: &str) {
-    if discord_id.is_empty() || !discord_id.bytes().all(|b| b.is_ascii_digit()) {
-        return;
+pub fn http_post(url: &str, bearer: Option<&str>, body: &str, timeout_secs: u32) -> Option<(u16, String)> {
+    use std::io::Write;
+    if !url.starts_with("https://kiss.red/") && !url.starts_with("https://api.kiss.red/") {
+        return None;
     }
-    let body = format!("{{\"discord_id\":\"{discord_id}\"}}");
     let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    cmd.args(["-s", "-m", "20", "--proto", "=https", "-A", "kiss-red-presence", "-H", "Content-Type: application/json", "-d", &body, "--", "https://api.kiss.red/v1/public/presence-ping"]).stdout(Stdio::null()).stderr(Stdio::null()).stdin(Stdio::null());
-    let _ = hide(&mut cmd).status();
+    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-X", "POST", "-H", "Content-Type: application/json"]);
+    if bearer.is_some() {
+        cmd.args(["-H", "@-"]);
+    }
+    cmd.args(["-d", body, "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
+    let mut child = hide(&mut cmd).spawn().ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        if let Some(t) = bearer {
+            let _ = stdin.write_all(format!("Authorization: Bearer {t}\n").as_bytes());
+        }
+    }
+    let out = child.wait_with_output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let (body, code) = text.rsplit_once('\n')?;
+    let status: u16 = code.trim().parse().ok()?;
+    if status == 0 {
+        return None;
+    }
+    Some((status, body.to_string()))
+}
+
+pub fn http_get_auth(url: &str, bearer: &str, timeout_secs: u32) -> Option<(u16, String)> {
+    use std::io::Write;
+    if !url.starts_with("https://api.kiss.red/") {
+        return None;
+    }
+    let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
+    cmd.args(["-s", "-m", &timeout_secs.to_string(), "--proto", "=https", "-A", "kiss-red-presence", "-w", "\n%{http_code}", "-H", "@-", "--", url]).stdout(Stdio::piped()).stderr(Stdio::null()).stdin(Stdio::piped());
+    let mut child = hide(&mut cmd).spawn().ok()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(format!("Authorization: Bearer {bearer}\n").as_bytes());
+    }
+    let out = child.wait_with_output().ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let (body, code) = text.rsplit_once('\n')?;
+    let status: u16 = code.trim().parse().ok()?;
+    if status == 0 {
+        return None;
+    }
+    Some((status, body.to_string()))
+}
+
+pub fn ping_card_day(token: &str) {
+    if token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let _ = http_post("https://api.kiss.red/v1/public/presence-ping", Some(token), "{}", 20);
+    }
 }
 
 pub fn http_get(url: &str, timeout_secs: u32) -> Option<(u16, String)> {

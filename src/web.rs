@@ -17,6 +17,9 @@ pub struct Shared {
     pub dirty: bool,
     pub quit: bool,
     pub lookup: bool,
+    pub connect: bool,
+    pub disconnect: bool,
+    pub link: String,
     pub notice: String,
     pub update: String,
     pub cards_info: Value,
@@ -42,6 +45,18 @@ pub fn handle(shared: &Arc<Mutex<Shared>>, path: &str, body: &str) -> (u16, Stri
                 s.lookup = true;
                 s.notice = "Looking for your kiss.red account...".into();
             }
+            (200, status_json(shared).to_string())
+        }
+        "/api/connect" => {
+            let mut s = shared.lock().unwrap();
+            s.connect = true;
+            drop(s);
+            (200, status_json(shared).to_string())
+        }
+        "/api/disconnect" => {
+            let mut s = shared.lock().unwrap();
+            s.disconnect = true;
+            drop(s);
             (200, status_json(shared).to_string())
         }
         "/api/quit" => {
@@ -73,6 +88,8 @@ fn status_json(shared: &Arc<Mutex<Shared>>) -> Value {
         "kind": match t("kind").as_str() { k @ ("playing" | "watching" | "competing") => k.to_string(), _ => "listening".to_string() },
         "menu_failed": s.menu_failed,
         "handle": t("handle"),
+        "verified": t("token").len() == 64,
+        "link": s.link,
         "mode": mode,
         "cover": b("cover", true),
         "progressBar": b("progressBar", false),
@@ -101,10 +118,6 @@ fn save_settings(shared: &Arc<Mutex<Shared>>, body: &str) -> Result<(), String> 
         m @ ("card" | "music" | "auto") => m.to_string(),
         _ => return Err("Unknown mode".into()),
     };
-    let handle = clean_handle(v.get("handle").and_then(Value::as_str).unwrap_or(""));
-    if mode != "music" && !is_handle(&handle) {
-        return Err("Type your kiss.red username (letters, numbers, dot, dash, underscore).".into());
-    }
     let kind = match v.get("kind").and_then(Value::as_str).unwrap_or("listening") {
         k @ ("listening" | "playing" | "watching" | "competing") => k.to_string(),
         _ => return Err("Unknown card type".into()),
@@ -113,7 +126,6 @@ fn save_settings(shared: &Arc<Mutex<Shared>>, body: &str) -> Result<(), String> 
     let startup = flag("startup");
     let mut s = shared.lock().unwrap();
     let was_startup = s.cfg.get("startup").and_then(Value::as_bool).unwrap_or(false);
-    s.cfg.insert("handle".into(), json!(handle));
     s.cfg.insert("mode".into(), json!(mode));
     s.cfg.insert("kind".into(), json!(kind));
     s.cfg.insert("cover".into(), json!(flag("cover")));
@@ -163,16 +175,16 @@ input[type=text]{width:100%;padding:8px 10px;border:0;background:transparent;col
 .kseg{grid-template-columns:repeat(4,1fr)}.kseg button{font-size:11px}#kindbox .cp{padding-bottom:6px}.hint{font-size:11.5px;color:#7d7d8c;margin-top:6px;min-height:1.4em}
 .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12.5px;color:#d8d8e2;cursor:pointer}
 .sw{position:relative;width:34px;height:20px;border-radius:99px;background:#2a2a38;transition:background .18s;flex-shrink:0}.sw:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .18s}.tg input{display:none}.tg input:checked+.sw{background:#cc97ab}.tg input:checked+.sw:after{transform:translateX(14px);background:#1a1016}
-#mus .cp{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}
+#mus .cp{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}.acct{padding:5px 6px 5px 0}.acct .hn{flex:1;padding-left:0;color:#e6e6ee;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct em{font-style:normal;font-size:11px;color:#6f6f80;padding:0 8px}.acct em.ok{color:#7bd88f}.mini{padding:6px 12px;border-radius:99px;background:#cc97ab;color:#1a1016;font:700 12px system-ui}.mini.ghost{background:#1c1c26;color:#c8c8d4;margin-left:6px}
 .foot{display:flex;align-items:center;gap:12px;margin:12px 2px 0;font-size:11.5px;color:#6f6f80}.foot a{color:#a8a8b8;text-decoration:none}.foot a:hover{color:#cc97ab}.foot .v{margin-left:auto}
 button{font-family:inherit;cursor:pointer;border:0}
 </style></head><body><main id="m0">
 <div class="top"><img src="data:image/png;base64,{{ICON}}" width="22" height="22" alt=""><b><i>kiss.red</i> presence</b><span class="sp"></span><button class="x" id="quit" title="Close this panel (the app keeps running; quit from the icon's right-click menu)">&#x2715;</button></div>
-<div class="warn" id="setup" hidden>I look for your kiss.red account by myself. If I cannot find it, type your username below.<div id="notice" style="margin-top:4px;color:#f0b36a"></div><div class="row"><button class="cta" id="auto" style="border:0">Use my linked Discord account</button><a href="https://kiss.red/studio" target="_blank" rel="noopener noreferrer" style="color:#cc97ab;font-size:12px">Connect on kiss.red</a></div></div>
+<div class="warn" id="setup" hidden>Connect your kiss.red account so your card can show. A page opens on kiss.red, you confirm there, and this app remembers it.<div id="notice" style="margin-top:4px;color:#f0b36a"></div><div class="row"><button class="cta" id="auto" style="border:0">Connect my kiss.red account</button><a href="https://kiss.red/studio" target="_blank" rel="noopener noreferrer" style="color:#cc97ab;font-size:12px">Connect on kiss.red</a></div></div>
 <div class="hero" id="hero"></div>
 <div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
 <div class="sec">
-<div class="lab">YOUR KISS.RED USERNAME</div><div class="pre"><span>kiss.red/</span><input type="text" id="h" maxlength="40" autocomplete="off" spellcheck="false"></div>
+<div class="lab">YOUR KISS.RED ACCOUNT</div><div class="pre acct"><span>kiss.red/</span><span id="hn" class="hn"></span><em id="vf"></em><button id="conn" class="mini">Connect</button><button id="disc" class="mini ghost">Disconnect</button></div><div class="hint" id="lk" hidden></div>
 <div class="lab">WHAT TO SHOW</div><div class="seg" id="seg" style="--n:3"><i class="pill"></i><button data-m="card">My card</button><button data-m="music">Music</button><button data-m="auto">Song + card</button></div>
 <div class="hint" id="hint"></div>
 <div id="kindbox" class="col"><div class="ci"><div class="cp"><div class="lab">CARD TYPE</div><div class="seg kseg" id="kseg" style="--n:4"><i class="pill"></i><button data-k="listening">Listening</button><button data-k="playing">Playing</button><button data-k="watching">Watching</button><button data-k="competing">Competing</button></div></div></div></div>
@@ -199,7 +211,7 @@ const VERB={0:"Playing",2:"Listening to",3:"Watching",5:"Competing in"};
 const HINT={card:"Shows the card you designed in Studio.",music:"Shows the song playing on this PC.",auto:"Your song while music plays, your card when nothing plays or it is paused."};
 function el(t,c,x){const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
 function flag(t,bad){const v=$("sv");v.textContent=t;v.className="sv on"+(bad?" bad":"");clearTimeout(svT);if(!bad)svT=setTimeout(()=>v.className="sv",1400)}
-function settings(){return{handle:$("h").value,mode,kind,slot,rotate,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,autoUpdate:$("u").checked,gameMode:$("g").checked,appFilter:$("f").value}}
+function settings(){return{mode,kind,slot,rotate,cover:$("c").checked,progressBar:$("p").checked,startup:$("s").checked,autoUpdate:$("u").checked,gameMode:$("g").checked,appFilter:$("f").value}}
 function queue(){clearTimeout(timer);timer=setTimeout(commit,550)}
 async function commit(){timer=0;try{const r=await fetch("/api/config",{method:"POST",body:JSON.stringify(settings())});const j=await r.json();if(!r.ok){flag(j.error||"Could not save",true)}else{flag("Saved \u2713");render(j)}}catch(e){flag("Could not save",true)}}
 function hero(s){
@@ -208,16 +220,20 @@ function hero(s){
  if(s.mode==="music"){
   const e=el("div","empty");e.append(el("div","h",s.showing?"Now playing":"Waiting for music"),el("div","d",s.showing?s.showing.replace(/^music: ?/i,""):"Play something on this PC and it appears in Discord."));h.append(e);return}
  if(s.card==="ok"&&info){
-  const v=el("div","verb");v.append(document.createTextNode((VERB[info.kind]||"Listening to")+" "));v.append(el("b",null,"kiss.red"));h.append(v);
+  const v=el("div","verb");v.append(document.createTextNode((VERB[info.kind]||"Listening to")+" "));v.append(el("b",null,"kiss.red/"+s.handle));h.append(v);
   const pv=el("div","pv"),art=el("div","art");
   if(/^https:\/\/media\.kiss\.red\//.test(info.large)){const i=el("img","l");i.alt="";i.src=info.large;art.append(i)}else art.append(el("div","ph","k."));
   if(/^https:\/\/media\.kiss\.red\//.test(info.small)){const i=el("img","s");i.alt="";i.src=info.small;art.append(i)}
-  const tx=el("div","tx");tx.append(el("div","t",info.title),el("div","b","kiss.red/"+s.handle+(info.bio?" \u00b7 "+info.bio:"")),el("div","btn","Open my kiss.red page"));
+  const flat=(info.bio||"").split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
+  let head=flat;if([...flat].length>40){const ch=[...flat];let cut=40;for(let i=40;i>=10;i--){if(ch[i]===" "){cut=i;break}}head=ch.slice(0,cut).join("").trim()}
+  const line=info.extra||head;
+  const lbl="visit kiss.red/"+s.handle;
+  const tx=el("div","tx");tx.append(el("div","t",info.title));if(line)tx.append(el("div","b",line));tx.append(el("div","btn",lbl.length<=32?lbl:"visit my kiss.red"));
   pv.append(art,tx);h.append(pv);return}
  const e=el("div","empty");
  if(s.card==="off"){e.append(el("div","h","Your card is off"),el("div","d","Turn it on in Studio and it shows up in Discord."));const a=el("a","cta","Turn it on in Studio");a.href="https://kiss.red/studio";a.target="_blank";a.rel="noopener noreferrer";e.append(a)}
  else if(s.card==="offline"){e.append(el("div","h","Cannot reach kiss.red"),el("div","d","Check your internet connection. I keep trying."))}
- else{e.append(el("div","h","Add your username"),el("div","d","Type it below and your card appears here."))}
+ else{e.append(el("div","h","Connect your account"),el("div","d","Press Connect below and confirm on kiss.red. Your card appears here."))}
  h.append(e)}
 function render(s){
  S=s;
@@ -225,9 +241,12 @@ function render(s){
  $("st").textContent=!s.discord?"Discord not found. Open the Discord app.":ok?"Live in Discord":s.mode==="music"?"Ready, waiting for music":s.card==="off"?"Connected, your card is off":s.card==="offline"?"Connected, kiss.red unreachable":"Connected";
  $("setup").hidden=s.configured&&!s.notice;$("notice").textContent=s.notice||"";
  hero(s);
- if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("h").value=s.handle;$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("g").checked=s.gameMode;$("glab").style.display=s.windows?"flex":"none";$("f").value=s.appFilter;
+ $("hn").textContent=s.handle||"not connected";$("vf").textContent=s.handle?(s.verified?"connected":"not confirmed"):"";$("vf").className=s.verified?"ok":"";
+ $("conn").style.display=s.verified||s.link?"none":"";$("disc").style.display=s.handle||s.verified?"":"none";
+ const lk=s.link||(s.handle&&!s.verified?"Press Connect and confirm on kiss.red. Your card keeps working meanwhile, but the 30-day badge needs this.":"");$("lk").hidden=!lk;$("lk").textContent=lk;
+ if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("g").checked=s.gameMode;$("glab").style.display=s.windows?"flex":"none";$("f").value=s.appFilter;
   if(s.packaged){$("ulab").style.display="none";$("s").closest("label").style.display="none";$("hint").dataset.pk="1"}}
- else if(s.handle&&s.handle!==$("h").value&&document.activeElement!==$("h")){$("h").value=s.handle}
+
  for(const b of $("seg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.m===mode);
  $("mus").classList.toggle("open",mode!=="card");
  $("kindbox").classList.toggle("open",mode!=="music");for(const b of $("kseg").querySelectorAll("button"))b.classList.toggle("on",b.dataset.k===kind);slide();
@@ -245,13 +264,13 @@ function fit(){let h=document.body.offsetHeight+2;for(const c of document.queryS
  h=Math.round(h);if(h===fit.t)return;fit.t=h;clearTimeout(fit.d);if(!fit.h||h>fit.h)send(h);else fit.d=setTimeout(()=>send(h),260)}
 for(const b of $("kseg").querySelectorAll("button"))b.onclick=()=>{kind=b.dataset.k;render(S);queue()};
 for(const b of $("seg").querySelectorAll("button"))b.onclick=()=>{mode=b.dataset.m;render(Object.assign({},S,{mode}));queue()};
-for(const i of ["h","f"])$(i).addEventListener("input",queue);
+$("f").addEventListener("input",queue);
 $("rot").onchange=()=>{rotate=+$("rot").value;queue()};
 for(const i of ["c","p","s","u","g"])$(i).addEventListener("change",queue);
-$("auto").onclick=async()=>{render(await (await fetch("/api/autofind",{method:"POST",body:"{}"})).json())};
+const go=async p=>{render(await (await fetch(p,{method:"POST",body:"{}"})).json())};$("auto").onclick=()=>go("/api/connect");$("conn").onclick=()=>go("/api/connect");$("disc").onclick=()=>go("/api/disconnect");
 $("quit").onclick=()=>window.ipc.postMessage(JSON.stringify({id:0,path:"/ui/hide",body:""}));
 $("ql").onclick=async e=>{e.preventDefault();await fetch("/api/quit",{method:"POST",body:"{}"});$("st").textContent="The app was closed";$("dot").className="dot"};
-async function poll(){if(document.activeElement===$("h")||timer)return;try{render(await (await fetch("/api/status")).json())}catch(e){$("st").textContent="The app was closed"}}
+async function poll(){if(timer)return;try{render(await (await fetch("/api/status")).json())}catch(e){$("st").textContent="The app was closed"}}
 new ResizeObserver(fit).observe($("m0"));if(document.fonts&&document.fonts.ready)document.fonts.ready.then(fit);
 poll();setInterval(poll,2000);
 </script></body></html>
