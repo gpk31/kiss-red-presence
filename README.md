@@ -7,7 +7,7 @@ You design the card on kiss.red in **Studio > Rich presence** (live Discord prev
 ## Install
 
 1. Download the app from kiss.red (Studio > Discord, top of the page) and double-click it. It updates itself after that.
-2. The app's own small window opens. Type your kiss.red username and press **Save**. "Start with Windows" is on by default.
+2. The app's small panel opens. Press **Connect**, confirm on kiss.red (or type the short code shown in the panel into Studio, Discord tab, in any browser where you are signed in). "Start with Windows" is on by default.
 3. Keep the Discord desktop app open. Your card appears on your Discord profile within a minute. Close the page whenever you like; the app keeps running. Open the exe again any time to get the page back (settings, status, quit).
 
 Windows may show a "SmartScreen" warning because the file is not code-signed: choose *More info → Run anyway*. The source is small and open (`src/`).
@@ -24,7 +24,7 @@ The app sits as a small icon next to the clock (system tray). Click it and a sma
 
 | setting | meaning |
 | --- | --- |
-| username | your kiss.red username |
+| account | the kiss.red account you connected (the username comes from it and cannot be typed) |
 | What to show | your Studio card (default), the music playing on this PC, or music while playing and your card otherwise |
 | cover art | looks up the album cover for music |
 | progress bar | shows a progress bar instead of the elapsed timer (music) |
@@ -32,10 +32,10 @@ The app sits as a small icon next to the clock (system tray). Click it and a sma
 
 ## Privacy
 
-- Card mode reads only your public card from `api.kiss.red` (no login). Only your username is in the request.
+- Card mode reads only your public card from `api.kiss.red`. Connecting stores a random key on this PC (kiss.red keeps only its hash); once a day the app sends that key so your card's "days shown" counts for the badge. You can disconnect in the panel or in Studio.
 - Title, bio and images go to your own Discord app on this PC (local connection) and show on your Discord profile, as with any rich presence.
 - Music mode: cover lookup sends the song title and artist to Apple's public iTunes Search API. Turn it off on the page.
-- No account, no analytics, no tracking, no secrets stored (the Discord Application ID is public). Web requests use the `curl.exe` that comes with Windows 10 and 11, so the app has no network libraries inside.
+- Never asks for your Discord password or token. No analytics. The only secret stored is the kiss.red connection key. Web requests use the `curl.exe` that comes with Windows 10 and 11, so the app has no network libraries inside.
 - The page checks that requests come from this PC (Host and Origin checks, JSON only), so a website cannot change your settings.
 
 ## Build
