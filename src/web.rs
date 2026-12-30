@@ -174,15 +174,15 @@ main{transform:translateY(14px);opacity:0;transition:transform .26s cubic-bezier
 input[type=text]{width:100%;padding:8px 10px;border:0;background:transparent;color:#fff;font:inherit;outline:0;user-select:text}
 .seg{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;border-radius:11px;background:#0b0b11;border:1px solid #2a2a38}
 .seg button{position:relative;z-index:1;padding:7px 0;border-radius:8px;background:transparent;color:#9a9aa8;font:600 12px system-ui;border:0;cursor:pointer;transition:color .2s}.seg button.on{color:#1a1016}.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chip{padding:6px 11px;border-radius:99px;border:1px solid #2a2a38;background:transparent;color:#a8a8b6;font:600 11.5px system-ui;cursor:pointer;transition:background .18s,color .18s,border-color .18s}.chip.on{background:#cc97ab;border-color:#cc97ab;color:#1a1016}.rotrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:#9a9aa8}.rotrow select{background:#0b0b11;color:#e6e6ee;border:1px solid #2a2a38;border-radius:8px;padding:4px 6px;font:12px system-ui}.pill{position:absolute;z-index:0;top:3px;bottom:3px;left:3px;width:calc((100% - 6px - 3px*(var(--n) - 1))/var(--n));border-radius:8px;background:#cc97ab;box-shadow:0 4px 12px -4px rgba(204,151,171,.7);transform:translateX(calc(var(--i)*(100% + 3px)));will-change:transform}.seg.ready .pill{transition:transform .26s cubic-bezier(.3,.9,.3,1)}.col{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .24s cubic-bezier(.3,.9,.3,1),opacity .2s}.col.open{grid-template-rows:1fr;opacity:1}.col>.ci{overflow:hidden;min-height:0}@media (prefers-reduced-motion:reduce){*{transition:none!important}}.seg button:not(.on):hover{color:#fff}
-.kseg{grid-template-columns:repeat(4,1fr)}.kseg button{font-size:11px}#kindbox .cp{padding-bottom:6px}.hint{font-size:11.5px;color:#7d7d8c;margin-top:6px;min-height:1.4em}
+.kseg{grid-template-columns:repeat(4,1fr)}.kseg button{font-size:11px}#kindbox .cp{padding-bottom:6px}.hint{font-size:11.5px;color:#7d7d8c;margin-top:8px;min-height:1.4em;line-height:1.45}
 .tg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;font-size:12.5px;color:#d8d8e2;cursor:pointer}
 .sw{position:relative;width:34px;height:20px;border-radius:99px;background:#2a2a38;transition:background .18s;flex-shrink:0}.sw:after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .18s}.tg input{display:none}.tg input:checked+.sw{background:#cc97ab}.tg input:checked+.sw:after{transform:translateX(14px);background:#1a1016}
-#mus .cp{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}.acct{padding:5px 6px 5px 0}.acct .hn{flex:1;padding-left:0;color:#e6e6ee;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct em{font-style:normal;font-size:11px;color:#6f6f80;padding:0 8px}.acct em.ok{color:#7bd88f}.mini{padding:6px 12px;border-radius:99px;background:#cc97ab;color:#1a1016;font:700 12px system-ui}.mini.ghost{background:#1c1c26;color:#c8c8d4;margin-left:6px}#lc[hidden]{display:none}#lc span:first-child{padding:0 10px 0 12px;color:#6f6f80}#lc .hn{letter-spacing:.08em}
+#mus .cp{margin-top:6px;padding-top:8px;border-top:1px solid #222230}#mus .pre{margin-top:6px}.acct{padding:5px 6px 5px 0}.acct .hn{flex:1;padding-left:0;color:#e6e6ee;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acct em{font-style:normal;font-size:11px;color:#6f6f80;padding:0 8px}.acct em.ok{color:#7bd88f}.mini{padding:6px 12px;border-radius:99px;background:#cc97ab;color:#1a1016;font:700 12px system-ui}.mini.ghost{background:#1c1c26;color:#c8c8d4;margin-left:6px}#lc[hidden]{display:none}#lc{margin:10px 0 16px}.acct+.hint{margin-bottom:6px}.lab{margin-top:14px}#lc span:first-child{padding:0 10px 0 12px;color:#6f6f80}#lc .hn{letter-spacing:.08em}
 .foot{display:flex;align-items:center;gap:12px;margin:12px 2px 0;font-size:11.5px;color:#6f6f80}.foot a{color:#a8a8b8;text-decoration:none}.foot a:hover{color:#cc97ab}.foot .v{margin-left:auto}
 button{font-family:inherit;cursor:pointer;border:0}
 </style></head><body><main id="m0">
 <div class="top"><img src="data:image/png;base64,{{ICON}}" width="22" height="22" alt=""><b><i>kiss.red</i> presence</b><span class="sp"></span><button class="x" id="quit" title="Close this panel (the app keeps running; quit from the icon's right-click menu)">&#x2715;</button></div>
-<div class="warn" id="setup" hidden>Connect your kiss.red account so your card can show. A page opens on kiss.red, you confirm there, and this app remembers it.<div id="notice" style="margin-top:4px;color:#f0b36a"></div><div class="row"><button class="cta" id="auto" style="border:0">Connect my kiss.red account</button><a href="https://kiss.red/studio" target="_blank" rel="noopener noreferrer" style="color:#cc97ab;font-size:12px">Connect on kiss.red</a></div></div>
+<div class="hint" id="notice" hidden style="color:#f0b36a;margin:0 0 10px"></div>
 <div class="hero" id="hero"></div>
 <div class="stat"><span class="dot" id="dot"></span><span id="st">…</span><span class="sv" id="sv">Saved</span></div>
 <div class="sec">
@@ -235,17 +235,17 @@ function hero(s){
  const e=el("div","empty");
  if(s.card==="off"){e.append(el("div","h","Your card is off"),el("div","d","Turn it on in Studio and it shows up in Discord."));const a=el("a","cta","Turn it on in Studio");a.href="https://kiss.red/studio";a.target="_blank";a.rel="noopener noreferrer";e.append(a)}
  else if(s.card==="offline"){e.append(el("div","h","Cannot reach kiss.red"),el("div","d","Check your internet connection. I keep trying."))}
- else{e.append(el("div","h","Connect your account"),el("div","d","Press Connect below and confirm on kiss.red. Your card appears here."))}
+ else{e.append(el("div","h","Not connected"),el("div","d","Press Connect in the account box below and confirm on kiss.red."))}
  h.append(e)}
 function render(s){
  S=s;
  const ok=s.discord&&s.showing;$("dot").className="dot "+(ok?"ok":s.discord?"wait":"");
- $("st").textContent=!s.discord?"Discord not found. Open the Discord app.":ok?"Live in Discord":s.mode==="music"?"Ready, waiting for music":s.card==="off"?"Connected, your card is off":s.card==="offline"?"Connected, kiss.red unreachable":"Connected";
- $("setup").hidden=s.configured&&!s.notice;$("notice").textContent=s.notice||"";
+ $("st").textContent=!s.discord?"Discord not found. Open the Discord app.":ok?"Live in Discord":s.mode==="music"?"Ready, waiting for music":s.card==="off"?"Discord found, your card is off":s.card==="offline"?"Discord found, kiss.red unreachable":"Discord found";
+ $("notice").hidden=!s.notice;$("notice").textContent=s.notice||"";
  hero(s);
  $("hn").textContent=s.handle||"not connected";$("vf").textContent=s.handle?(s.verified?"connected":"not confirmed"):"";$("vf").className=s.verified?"ok":"";
  $("lcp").onclick=()=>{const u=$("lcp").dataset.u;if(!u)return;const done=()=>{$("lcp").textContent="Copied";setTimeout(()=>{$("lcp").textContent="Copy link"},1500)};if(navigator.clipboard)navigator.clipboard.writeText(u).then(done,()=>{});else done()};
- $("conn").style.display=s.verified||s.link?"none":"";$("disc").style.display=s.handle||s.verified?"":"none";
+ $("conn").style.display=s.verified||s.linkcode?"none":"";$("disc").style.display=s.handle||s.verified?"":"none";
  const lcv=s.linkcode||"";$("lc").hidden=!lcv;$("lcv").textContent=lcv?(lcv.slice(0,4)+"-"+lcv.slice(4)).toUpperCase():"";$("lcp").dataset.u=lcv?"https://kiss.red/studio?link="+lcv:"";
  const lk=s.link||(s.handle&&!s.verified?"Press Connect and confirm on kiss.red. Your card keeps working meanwhile, but the 30-day badge needs this.":"");$("lk").hidden=!lk;$("lk").textContent=lk;
  if(!filled){filled=true;slot=s.slot||0;rotate=s.rotate||0;mode=s.mode;kind=s.kind||"listening";$("c").checked=s.cover;$("p").checked=s.progressBar;$("s").checked=s.startup||!s.configured;$("u").checked=s.autoUpdate;$("g").checked=s.gameMode;$("glab").style.display=s.windows?"flex":"none";$("f").value=s.appFilter;
@@ -271,7 +271,7 @@ for(const b of $("seg").querySelectorAll("button"))b.onclick=()=>{mode=b.dataset
 $("f").addEventListener("input",queue);
 $("rot").onchange=()=>{rotate=+$("rot").value;queue()};
 for(const i of ["c","p","s","u","g"])$(i).addEventListener("change",queue);
-const go=async p=>{render(await (await fetch(p,{method:"POST",body:"{}"})).json())};$("auto").onclick=()=>go("/api/connect");$("conn").onclick=()=>go("/api/connect");$("disc").onclick=()=>go("/api/disconnect");
+const go=async p=>{render(await (await fetch(p,{method:"POST",body:"{}"})).json())};$("conn").onclick=()=>go("/api/connect");$("disc").onclick=()=>go("/api/disconnect");
 $("quit").onclick=()=>window.ipc.postMessage(JSON.stringify({id:0,path:"/ui/hide",body:""}));
 $("ql").onclick=async e=>{e.preventDefault();await fetch("/api/quit",{method:"POST",body:"{}"});$("st").textContent="The app was closed";$("dot").className="dot"};
 async function poll(){if(timer)return;try{render(await (await fetch("/api/status")).json())}catch(e){$("st").textContent="The app was closed"}}

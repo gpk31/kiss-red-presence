@@ -49,6 +49,30 @@ jobs:
         with:
           name: msix
           path: kiss-red-presence.msix
+  update:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build an old version and let it update itself from kiss.red
+        shell: pwsh
+        run: |
+          (Get-Content Cargo.toml) -replace '^version = "[0-9.]+"', 'version = "3.0.0"' | Set-Content Cargo.toml
+          cargo build --release
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/upd" | Out-Null
+          Copy-Item target/release/kiss-red-presence.exe "$env:RUNNER_TEMP/upd/kiss-red-presence.exe"
+          $exe = "$env:RUNNER_TEMP/upd/kiss-red-presence.exe"
+          $before = (& $exe --version)
+          Write-Host "before: $before"
+          $m = (curl.exe -s https://kiss.red/get/presence/latest.json | ConvertFrom-Json).m | ConvertFrom-Json
+          Write-Host "latest: $($m.version)"
+          & $exe --update-now
+          Start-Sleep -Seconds 6
+          $after = (& $exe --version)
+          Write-Host "after: $after"
+          Get-Content "$env:APPDATA/kiss-red-presence/log.txt" -ErrorAction SilentlyContinue | Select-Object -Last 20
+          Get-Process kiss-red-presence -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($after -ne "kiss-red-presence $($m.version)") { throw "update did not happen" }
   panel:
     needs: test
     runs-on: windows-latest

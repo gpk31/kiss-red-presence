@@ -38,6 +38,12 @@ fn main() {
         println!("kiss-red-presence {}", env!("CARGO_PKG_VERSION"));
         return;
     }
+    if args.iter().any(|a| a == "--update-now") {
+        let shared = Arc::new(Mutex::new(Shared::default()));
+        update::check_once(&shared);
+        println!("{}", shared.lock().unwrap().update);
+        return;
+    }
     if args.iter().any(|a| a == "--startup-off") {
         sys::set_autostart(false);
         return;
